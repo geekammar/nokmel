@@ -3,11 +3,13 @@ import { connection } from "next/server";
 const GIT_SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
 
 function readBuildSha(): string | undefined {
-  const raw = process.env.RABET_BUILD_SHA;
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  if (!GIT_SHA_PATTERN.test(trimmed)) return undefined;
-  return trimmed.toLowerCase();
+  // Render source deploys provide the commit without a manually maintained label.
+  const candidates = [process.env.RENDER_GIT_COMMIT, process.env.RABET_BUILD_SHA];
+  for (const candidate of candidates) {
+    const sha = candidate?.trim();
+    if (sha && GIT_SHA_PATTERN.test(sha)) return sha.toLowerCase();
+  }
+  return undefined;
 }
 
 /**
