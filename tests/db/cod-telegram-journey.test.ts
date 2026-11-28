@@ -40,6 +40,7 @@ import { hashWebhookSecret } from "@/lib/telegram/connection-secrets";
 import { handleManagedTelegramWebhookRequest } from "@/lib/telegram/managed-webhook";
 import {
   NAVIGATION_CONTEXT_PRUNE_BATCH_SIZE,
+  rememberNavigationContext,
 } from "@/lib/telegram/navigation-context";
 import {
   tokens,
@@ -1681,7 +1682,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(start.status).toBe(200);
     expect(
       inlineButtons(start.transport.sentMessages.at(-1)!).some(
-        (button) => button.text === "السلة",
+        (button) => button.text === "🛒 السلة",
       ),
     ).toBe(true);
 
@@ -2773,7 +2774,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       expect(buttonFor(searchAgain, "p:")).toBeDefined();
     });
 
-    it("returns from a home product shortcut to the storefront home", async () => {
+    it("recovers the storefront home from an existing home product shortcut", async () => {
       const home = await call(
         fixture.connectionCId,
         messageUpdate(BUYER_C, "/start", {}, "en"),
@@ -2781,11 +2782,21 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       );
       expect(home.status).toBe(200);
       const homeMessage = home.transport.sentMessages.at(-1)!;
-      const productButton = buttonFor(homeMessage, "p:");
-      expect(productButton?.callback_data).toBeDefined();
-
+      expect(buttonFor(homeMessage, "p:")).toBeUndefined();
+      const productId = fixture.navigationProductIds[0];
+      const legacyContext = await rememberNavigationContext(
+        asAppDb(db()),
+        {
+          storeId: fixture.storeCId,
+          connectionId: fixture.connectionCId,
+          botId: NAVIGATION_BOT_ID,
+          telegramUserId: BUYER_C,
+          telegramChatId: BUYER_C,
+        },
+        { route: "home" },
+      );
       const product = await clickNavigation(
-        productButton!.callback_data!,
+        tokens.product(productId, legacyContext),
         homeMessage.messageId,
       );
       const productCard = product.editedMessages.at(-1)!;
@@ -3053,9 +3064,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       expect(home.status).toBe(200);
       const homeMessage = home.transport.sentMessages.at(-1)!;
       expect(homeMessage.text).toContain("Welcome to Bot COD Store C.");
-      expect(
-        withoutScreenRevision(buttonFor(homeMessage, "p:")!.callback_data!),
-      ).toBe(`p:${firstProductId}`);
+      expect(buttonFor(homeMessage, "p:")).toBeUndefined();
 
       const products = await clickNavigation("prods", 8701, { db: failing });
       const listPage = products.editedMessages.at(-1)!;
