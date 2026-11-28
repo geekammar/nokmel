@@ -22,6 +22,16 @@ describe("telegram tokens", () => {
     expect(() => tokens.catalogSearchPage(1.5)).toThrow(/Invalid page number/);
   });
 
+  it("keeps quantity selection with navigation and revision within Telegram's budget", () => {
+    const callback = withScreenRevision(tokens.productQuantity(uuid, 5, navToken), 12345);
+    expect(Buffer.byteLength(callback, "utf8")).toBeLessThanOrEqual(64);
+    expect(parseToken(callback)).toEqual({
+      type: "productQuantity", productId: uuid, quantity: 5, navigationToken: navToken,
+    });
+    expect(parseToken(`pq:${uuid}:6`).type).toBe("unknown");
+    expect(parseToken(tokens.cartEdit(uuid))).toEqual({ type: "cartEdit", productId: uuid });
+  });
+
   it("enforces 1-64 UTF-8 bytes ceiling", () => {
     expect(() => assertValidCallbackData("")).toThrow();
     expect(assertValidCallbackData("home")).toBe("home");

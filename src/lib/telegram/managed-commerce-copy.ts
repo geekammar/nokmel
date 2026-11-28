@@ -116,6 +116,7 @@ export type CommerceCopy = {
   maxQuantity: string;
   stockIssue: string;
   checkoutNeedsDetails: string;
+  editCartItem: (name: string) => string;
   addQuantity: (quantity: number) => string;
 };
 
@@ -245,7 +246,8 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
       "One or more items are unavailable or exceed current stock. Review the cart and try again.",
     checkoutNeedsDetails:
       "Checkout needs your phone number and delivery address before confirmation.",
-    addQuantity: (quantity) => `Add ${quantity}`,
+    editCartItem: (name) => `Edit ${name}`,
+    addQuantity: (quantity) => `Add to cart · ${quantity}`,
   },
   ar: {
     home: "الرئيسية",
@@ -371,7 +373,8 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
       "عنصر واحد أو أكثر غير متاح أو يتجاوز المخزون الحالي. راجع السلة وحاول مرة أخرى.",
     checkoutNeedsDetails:
       "يحتاج إتمام الطلب إلى رقم الهاتف وعنوان التوصيل قبل التأكيد.",
-    addQuantity: (quantity) => `أضف ${quantity}`,
+    editCartItem: (name) => `تعديل ${name}`,
+    addQuantity: (quantity) => `أضف إلى السلة · ${quantity}`,
   },
 };
 

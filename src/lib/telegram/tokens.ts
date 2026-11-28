@@ -174,6 +174,23 @@ export const tokens = {
     );
   },
   cart: (): string => assertValidCallbackData("cart"),
+  productQuantity: (productId: string, quantity: number, navigationToken?: string): string => {
+    if (!UUID_REGEX.test(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 5) {
+      throw new Error("Invalid product quantity selection");
+    }
+    if (navigationToken !== undefined && !isNavigationToken(navigationToken)) {
+      throw new Error("Invalid navigation token");
+    }
+    return assertValidCallbackData(
+      navigationToken ? `pq:${productId}:${quantity}:${navigationToken}` : `pq:${productId}:${quantity}`,
+    );
+  },
+  cartEdit: (productId: string): string => {
+    if (!UUID_REGEX.test(productId)) {
+      throw new Error("Invalid product UUID");
+    }
+    return assertValidCallbackData(`ce:${productId}`);
+  },
   cartAdd: (productId: string, quantity: number): string => {
     if (!UUID_REGEX.test(productId)) {
       throw new Error(`Invalid product UUID: "${productId}"`);
@@ -357,6 +374,8 @@ export type ParsedToken =
   | { type: "storefrontCategories"; page: number }
   | { type: "storefrontCategory"; categoryId: string; page: number }
   | { type: "cart" }
+  | { type: "productQuantity"; productId: string; quantity: number; navigationToken: string | null }
+  | { type: "cartEdit"; productId: string }
   | { type: "cartAdd"; productId: string; quantity: number }
   | { type: "cartIncrease"; productId: string }
   | { type: "cartDecrease"; productId: string }
@@ -427,6 +446,26 @@ export function parseToken(data?: string): ParsedToken {
 
   if (data === "cart") {
     return { type: "cart" };
+  }
+
+  if (data.startsWith("pq:")) {
+    const [productId, quantity, navigationToken, extra] = data.slice(3).split(":");
+    if (
+      extra === undefined &&
+      UUID_REGEX.test(productId) &&
+      /^[1-5]$/.test(quantity) &&
+      (navigationToken === undefined || isNavigationToken(navigationToken))
+    ) {
+      return { type: "productQuantity", productId, quantity: Number(quantity), navigationToken: navigationToken ?? null };
+    }
+    return { type: "unknown", raw: data };
+  }
+
+  if (data.startsWith("ce:")) {
+    const productId = data.slice(3);
+    return UUID_REGEX.test(productId)
+      ? { type: "cartEdit", productId }
+      : { type: "unknown", raw: data };
   }
 
   if (data.startsWith("ca:")) {

@@ -727,9 +727,7 @@ function reviewKeyboard(
 
 function cartKeyboard(cart: CartView, copy: CommerceCopy) {
   const keyboard: TelegramInlineKeyboardButton[][] = cart.lines.map((line) => [
-    { text: "−", callback_data: tokens.cartDecrease(line.productId) },
-    { text: "+", callback_data: tokens.cartIncrease(line.productId) },
-    { text: copy.remove, style: "danger", callback_data: tokens.cartRemove(line.productId) },
+    { text: copy.editCartItem(line.name), callback_data: tokens.cartEdit(line.productId) },
   ]);
 
   keyboard.push([
@@ -778,6 +776,38 @@ async function renderCartView(
   } else {
     await sendActiveOrThrow(transport, params);
   }
+}
+
+async function renderCartItem(
+  transport: TelegramTransport,
+  chatId: number,
+  messageId: number,
+  cart: CartView | null,
+  productId: string,
+  copy: CommerceCopy,
+): Promise<void> {
+  const line = cart?.lines.find((item) => item.productId === productId);
+  if (!cart || !line) {
+    await renderCartView(transport, chatId, messageId, cart, copy);
+    return;
+  }
+
+  setStorefrontRoute(transport, "cart");
+  await editOrThrow(transport, {
+    chatId,
+    messageId,
+    text: `${line.name} × ${line.quantity} — ${money(line.lineTotal, cart.currency)}`,
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          { text: "−", callback_data: tokens.cartDecrease(productId) },
+          { text: "+", callback_data: tokens.cartIncrease(productId) },
+        ],
+        [{ text: copy.remove, style: "danger", callback_data: tokens.cartRemove(productId) }],
+        [{ text: copy.cart, callback_data: tokens.cart() }],
+      ],
+    },
+  });
 }
 
 async function renderReviewView(
@@ -1956,6 +1986,7 @@ async function renderProduct(
   activeMessageHasMedia: boolean,
   productId: string,
   navigationToken?: string | null,
+  selectedQuantity = 1,
 ): Promise<void> {
   setStorefrontRoute(transport, "product");
 
@@ -2011,24 +2042,35 @@ async function renderProduct(
 
   const keyboard: TelegramInlineKeyboardButton[][] = [];
 
-  if (cod.enabled && inStock && stock !== null) {
-    // Last-unit behavior is deliberate: the buyer can only add what exists.
-    const maxQuantity = Math.min(5, stock);
+  const returnToken = isNavigationToken(navigationToken)
+    ? navigationToken
+    : undefined;
 
-    if (maxQuantity > 0) {
-      const quantityButtons: TelegramInlineKeyboardButton[] = [];
-
-      for (let quantity = 1; quantity <= maxQuantity; quantity += 1) {
-        quantityButtons.push({
-          text: copy.addQuantity(quantity),
-          style: "success",
-          callback_data: tokens.cartAdd(productId, quantity),
+  if (cod.enabled) {
+    if (inStock && stock !== null) {
+      const maxQuantity = Math.min(5, stock);
+      const quantity = Math.min(selectedQuantity, maxQuantity);
+      const selection: TelegramInlineKeyboardButton[] = [];
+      if (quantity > 1) {
+        selection.push({
+          text: "−",
+          callback_data: tokens.productQuantity(productId, quantity - 1, returnToken),
         });
       }
-
-      keyboard.push(quantityButtons);
-      keyboard.push([{ text: copy.cart, callback_data: tokens.cart() }]);
+      if (quantity < maxQuantity) {
+        selection.push({
+          text: "+",
+          callback_data: tokens.productQuantity(productId, quantity + 1, returnToken),
+        });
+      }
+      if (selection.length > 0) keyboard.push(selection);
+      keyboard.push([{
+        text: copy.addQuantity(quantity),
+        style: "success",
+        callback_data: tokens.cartAdd(productId, quantity),
+      }]);
     }
+    keyboard.push([{ text: `🛒 ${copy.cart}`, callback_data: tokens.cart() }]);
   }
 
   if (supportUsername) {
@@ -2043,9 +2085,6 @@ async function renderProduct(
     ]);
   }
 
-  const returnToken = isNavigationToken(navigationToken)
-    ? navigationToken
-    : undefined;
   const productLanguageContext = returnToken
     ? `pd:${productId}:${returnToken}`
     : `pd:${productId}`;
@@ -3234,19 +3273,18 @@ async function dispatchCallback(
   }
 
   if (cod.enabled && commerceDb) {
-    if (parsedToken.type === "cart") {
+    if (parsedToken.type === "cart" || parsedToken.type === "cartEdit") {
       const cart = await readCartForBuyer(db, scope, {
         connectionId,
         telegramUserId: buyerId,
       });
 
-      await renderCartView(
-        transport,
-        chatId,
-        messageId,
-        cart ? await localizeCartView(db, scope, cart, plan, copy) : null,
-        copy,
-      );
+      const localized = cart ? await localizeCartView(db, scope, cart, plan, copy) : null;
+      if (parsedToken.type === "cartEdit") {
+        await renderCartItem(transport, chatId, messageId, localized, parsedToken.productId, copy);
+      } else {
+        await renderCartView(transport, chatId, messageId, localized, copy);
+      }
       return;
     }
 
@@ -3294,15 +3332,14 @@ async function dispatchCallback(
         result.status === "updated" ||
         result.status === "replayed"
       ) {
-        await renderCartView(
-          transport,
-          chatId,
-          messageId,
-          result.cart
-            ? await localizeCartView(db, scope, result.cart, plan, copy)
-            : null,
-          copy,
-        );
+        const cart = result.cart
+          ? await localizeCartView(db, scope, result.cart, plan, copy)
+          : null;
+        if (parsedToken.type === "cartIncrease" || parsedToken.type === "cartDecrease") {
+          await renderCartItem(transport, chatId, messageId, cart, parsedToken.productId, copy);
+        } else {
+          await renderCartView(transport, chatId, messageId, cart, copy);
+        }
         return;
       }
 
@@ -3946,7 +3983,7 @@ async function dispatchCallback(
     return;
   }
 
-  if (parsedToken.type === "product") {
+  if (parsedToken.type === "product" || parsedToken.type === "productQuantity") {
     await renderProduct(
       db,
       scope,
@@ -3959,6 +3996,7 @@ async function dispatchCallback(
       activeMessageHasMedia,
       parsedToken.productId,
       parsedToken.navigationToken,
+      parsedToken.type === "productQuantity" ? parsedToken.quantity : 1,
     );
     return;
   }
