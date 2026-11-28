@@ -2782,24 +2782,44 @@ describe.skipIf(!shouldRun)("managed Telegram bot connections", () => {
     );
     expect(b.status).toBe(200);
 
-    const textA = transportA.sentMessages
-      .flatMap((message) => [
-        message.text,
-        ...(message.replyMarkup?.inline_keyboard.flat() ?? []).map(
-          (button) => button.text,
-        ),
-      ])
-      .join("\n");
-    const textB = transportB.sentMessages
-      .flatMap((message) => [
-        message.text,
-        ...(message.replyMarkup?.inline_keyboard.flat() ?? []).map(
-          (button) => button.text,
-        ),
-      ])
-      .join("\n");
+    expect(transportA.sentMessages[0].text).toContain("Managed Store A");
+    expect(transportB.sentMessages[0].text).toContain("Managed Store B");
 
-    expect(textA).toContain("Managed Store A");
+    async function browse(
+      connectionId: string,
+      secret: string,
+      transport: ReturnType<typeof createFakeTelegramTransport>,
+    ) {
+      const welcome = transport.sentMessages[0];
+      const buttons = welcome.replyMarkup?.inline_keyboard.flat() ?? [];
+      expect(buttons.some((button) => button.callback_data?.startsWith("p:"))).toBe(false);
+      const browseButton = buttons.find((button) => button.text === "Browse products");
+      expect(browseButton?.callback_data).toBeDefined();
+      const { from, chat } = startUpdate.message;
+      const result = await handleManagedTelegramWebhookRequest(
+        webhookRequest({
+          update_id: 778,
+          callback_query: {
+            id: "browse-778",
+            from,
+            message: { message_id: welcome.messageId, chat, date: 1 },
+            data: browseButton!.callback_data!,
+          },
+        }, secret),
+        connectionId,
+        { db: appDb(), transport },
+      );
+      expect(result.status).toBe(200);
+      const catalog = transport.editedMessages.at(-1)!;
+      return [
+        catalog.text,
+        ...(catalog.replyMarkup?.inline_keyboard.flat() ?? []).map((button) => button.text),
+      ].join("\n");
+    }
+
+    const textA = await browse(connectionA, "secret-a", transportA);
+    const textB = await browse(connectionB, "secret-b", transportB);
+
     expect(textA).toContain("A One");
     expect(textA).toContain("A Two");
     expect(textA).not.toContain("B Only");
@@ -2807,7 +2827,6 @@ describe.skipIf(!shouldRun)("managed Telegram bot connections", () => {
     expect(textA).not.toContain("A Deleted");
     expect(textA).not.toContain("A Hidden");
 
-    expect(textB).toContain("Managed Store B");
     expect(textB).toContain("B Only");
     expect(textB).not.toContain("A One");
     expect(textB).not.toContain("A Two");
@@ -2824,8 +2843,8 @@ describe.skipIf(!shouldRun)("managed Telegram bot connections", () => {
     expect(transportA.sentMessages).toHaveLength(1);
 
     const rows = await db().select().from(telegramManagedUpdate);
-    expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.botId).sort()).toEqual([6201, 6202]);
+    expect(rows).toHaveLength(4);
+    expect(rows.map((row) => row.botId).sort()).toEqual([6201, 6201, 6202, 6202]);
   });
 
   it("rejects a foreign product or category callback inside the verified store scope", async () => {
