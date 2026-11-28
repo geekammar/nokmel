@@ -2697,7 +2697,6 @@ async function renderAfterLanguageChange(
   messageId: number,
   buyerId: number,
   context: LanguageContext,
-  navigation: NavigationBinding,
 ): Promise<void> {
   setStorefrontRoute(transport, "language");
 
@@ -3230,7 +3229,6 @@ async function dispatchCallback(
       messageId,
       buyerId,
       context,
-      navigation,
     );
     return;
   }
