@@ -957,7 +957,11 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
 
   it("renders distinct browse, purchase and removal actions", async () => {
     const home = await call(fixture.connectionAId, messageUpdate(BUYER_A, "/start", {}, "en"));
-    const markup = home.transport.sentMessages.at(-1)?.replyMarkup;
+    const homeMessage = home.transport.sentMessages.at(-1)!;
+    const homeButtons = inlineButtons(homeMessage);
+    expect(homeButtons.some((button) => button.text === "Bot A One")).toBe(false);
+    expect(homeButtons.some((button) => button.callback_data?.startsWith("p:"))).toBe(false);
+    const markup = homeMessage.replyMarkup;
     const firstRow =
       markup && "inline_keyboard" in markup
         ? markup.inline_keyboard[0].map((button) => ({
@@ -973,6 +977,11 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     const browse = await call(fixture.connectionAId, callbackUpdate(BUYER_A, "prods", "en", 7001));
     expect(browse.transport.editedMessages.at(-1)).toMatchObject({ messageId: 7001 });
     expect(browse.transport.sentMessages).toHaveLength(0);
+    expect(
+      inlineButtons(browse.transport.editedMessages.at(-1)!).some(
+        (button) => button.text === "Bot A One",
+      ),
+    ).toBe(true);
 
     const card = await call(fixture.connectionAId, callbackUpdate(BUYER_A, `p:${fixture.productAId}`, "en"));
     expect(lastButton(card.transport, "ca:")).toMatchObject({ style: "success" });
