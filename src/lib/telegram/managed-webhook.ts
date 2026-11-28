@@ -1465,28 +1465,18 @@ async function renderHome(
   storeName: string,
   cod: CodContext,
   copy: CommerceCopy,
-  plan: ManagedCatalogContentPlan,
   transport: TelegramTransport,
   chatId: number,
   messageId?: number,
   recovery?: HomeRecovery,
   activeMessageHasMedia = false,
-  navigation?: NavigationBinding,
 ): Promise<void> {
   setStorefrontRoute(transport, "home");
 
-  const [page, profile] = await Promise.all([
-    listManagedProducts(db, scope, { page: 1, pageSize: PAGE_SIZE }, plan),
-    readStorefrontProfile(db, scope),
-  ]);
-  const navigationToken =
-    navigation && page.items.length > 0
-      ? await rememberNavigationToken(db, navigation, { route: "home" })
-      : undefined;
+  const profile = await readStorefrontProfile(db, scope);
 
   const keyboard: TelegramInlineKeyboardButton[][] = [
     [{ text: copy.browseProducts, style: "primary", callback_data: tokens.products(1) }],
-    ...page.items.map((item) => [productButton(item, navigationToken)]),
   ];
 
   keyboard.push([
@@ -1495,7 +1485,7 @@ async function renderHome(
   ]);
 
   if (cod.enabled) {
-    keyboard.push([{ text: copy.cart, callback_data: tokens.cart() }]);
+    keyboard.push([{ text: `🛒 ${copy.cart}`, callback_data: tokens.cart() }]);
   }
 
   if (recovery && (await readLatestBuyerCodOrder(db, scope, recovery))) {
@@ -1520,20 +1510,13 @@ async function renderHome(
     }
   }
 
-  if (page.totalPages > 1) {
-    keyboard.push([
-      { text: copy.next, callback_data: tokens.products(2) },
-    ]);
-  }
-
   keyboard.push([
     { text: copy.languageButton, callback_data: tokens.languages("h") },
   ]);
 
-  const text = [
-    ...storefrontWelcomeLines(profile, storeName, copy.welcome),
-    page.totalCount === 0 ? copy.empty : copy.products,
-  ].join("\n\n");
+  const text = storefrontWelcomeLines(profile, storeName, copy.welcome).join(
+    "\n\n",
+  );
   const replyMarkup = { inline_keyboard: keyboard };
   const photo = profile.coverUrl || profile.logoUrl || null;
 
@@ -2129,13 +2112,11 @@ async function renderProductBack(
         storeName,
         cod,
         copy,
-        plan,
         transport,
         chatId,
         messageId,
         recovery,
         activeMessageHasMedia,
-        navigation,
       );
       return;
     }
@@ -2150,13 +2131,11 @@ async function renderProductBack(
           storeName,
           cod,
           copy,
-          plan,
           transport,
           chatId,
           messageId,
           recovery,
           activeMessageHasMedia,
-          navigation,
         );
         return;
       }
@@ -2231,13 +2210,11 @@ async function renderProductBack(
         storeName,
         cod,
         copy,
-        plan,
         transport,
         chatId,
         messageId,
         recovery,
         activeMessageHasMedia,
-        navigation,
       );
       return;
     }
@@ -2251,13 +2228,11 @@ async function renderProductBack(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       chatId,
       messageId,
       recovery,
       activeMessageHasMedia,
-      navigation,
     );
     return;
   }
@@ -2346,7 +2321,6 @@ async function dispatchMessage(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       message.chat.id,
       activeMessageId,
@@ -2358,7 +2332,6 @@ async function dispatchMessage(
         context.language.locale,
       ),
       activeMessageHasMedia,
-      navigation,
     );
     return;
   }
@@ -2370,7 +2343,6 @@ async function dispatchMessage(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       message.chat.id,
     );
@@ -2699,7 +2671,6 @@ async function dispatchMessage(
     storeName,
     cod,
     copy,
-    plan,
     transport,
     message.chat.id,
     activeMessageId,
@@ -2711,7 +2682,6 @@ async function dispatchMessage(
       context.language.locale,
     ),
     activeMessageHasMedia,
-    navigation,
   );
 }
 
@@ -2727,7 +2697,6 @@ async function renderAfterLanguageChange(
   messageId: number,
   buyerId: number,
   context: LanguageContext,
-  navigation: NavigationBinding,
 ): Promise<void> {
   setStorefrontRoute(transport, "language");
 
@@ -2801,7 +2770,6 @@ async function renderAfterLanguageChange(
     storeName,
     cod,
     copy,
-    plan,
     transport,
     chatId,
     messageId,
@@ -2813,7 +2781,6 @@ async function renderAfterLanguageChange(
       context.language.locale,
     ),
     false,
-    navigation,
   );
 }
 
@@ -2840,13 +2807,11 @@ async function renderLanguageContextScreen(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       chatId,
       messageId,
       recovery,
       activeMessageHasMedia,
-      navigation,
     );
     return true;
   }
@@ -3264,7 +3229,6 @@ async function dispatchCallback(
       messageId,
       buyerId,
       context,
-      navigation,
     );
     return;
   }
@@ -3849,7 +3813,6 @@ async function dispatchCallback(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       chatId,
       targetMessageId,
@@ -3861,7 +3824,6 @@ async function dispatchCallback(
         context.language.locale,
       ),
       targetHasMedia,
-      navigation,
     );
     return;
   }
@@ -3873,7 +3835,6 @@ async function dispatchCallback(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       chatId,
       undefined,
@@ -3885,7 +3846,6 @@ async function dispatchCallback(
         context.language.locale,
       ),
       false,
-      navigation,
     );
 
     // The fresh home is now active. Retire the old bridge controls without
@@ -3903,7 +3863,6 @@ async function dispatchCallback(
       storeName,
       cod,
       copy,
-      plan,
       transport,
       chatId,
       messageId,
@@ -3915,7 +3874,6 @@ async function dispatchCallback(
         context.language.locale,
       ),
       activeMessageHasMedia,
-      navigation,
     );
     return;
   }
@@ -4013,13 +3971,11 @@ async function dispatchCallback(
     storeName,
     cod,
     copy,
-    plan,
     transport,
     chatId,
     messageId,
     homeRecoveryFor(commerceDb, connectionId, buyerId, chatId, context.language.locale),
     false,
-    navigation,
   );
 }
 
