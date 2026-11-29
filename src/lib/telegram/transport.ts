@@ -7,6 +7,7 @@ import type {
   TelegramInputMediaPhoto,
   TelegramReplyMarkup,
   TelegramSendResult,
+  TelegramTextEntity,
   TelegramTransport,
 } from "./types";
 import {
@@ -286,7 +287,7 @@ export function createFetchTelegramTransport(
   }
 
   return {
-    async sendMessage({ chatId, text, replyMarkup }): Promise<TelegramSendResult> {
+    async sendMessage({ chatId, text, entities, replyMarkup }): Promise<TelegramSendResult> {
       const check = validatePayloadLimits(text, replyMarkup);
       if (!check.ok) {
         return check;
@@ -296,6 +297,7 @@ export function createFetchTelegramTransport(
         chat_id: chatId,
         text,
       };
+      if (entities?.length) body.entities = entities;
       if (replyMarkup) {
         body.reply_markup = replyMarkup;
       }
@@ -318,7 +320,7 @@ export function createFetchTelegramTransport(
       };
     },
 
-    async sendPhoto({ chatId, photo, caption, replyMarkup }): Promise<TelegramSendResult> {
+    async sendPhoto({ chatId, photo, caption, captionEntities, replyMarkup }): Promise<TelegramSendResult> {
       const check = validateCaptionLimits(caption, replyMarkup);
       if (!check.ok) {
         return check;
@@ -331,6 +333,7 @@ export function createFetchTelegramTransport(
       if (caption) {
         body.caption = caption;
       }
+      if (captionEntities?.length) body.caption_entities = captionEntities;
       if (replyMarkup) {
         body.reply_markup = replyMarkup;
       }
@@ -353,7 +356,7 @@ export function createFetchTelegramTransport(
       };
     },
 
-    async editMessageText({ chatId, messageId, text, replyMarkup }): Promise<TelegramSendResult> {
+    async editMessageText({ chatId, messageId, text, entities, replyMarkup }): Promise<TelegramSendResult> {
       const check = validatePayloadLimits(text, replyMarkup);
       if (!check.ok) {
         return check;
@@ -364,6 +367,7 @@ export function createFetchTelegramTransport(
         message_id: messageId,
         text,
       };
+      if (entities?.length) body.entities = entities;
       if (replyMarkup) {
         body.reply_markup = replyMarkup;
       }
@@ -475,6 +479,7 @@ export interface FakeSentMessage {
   chatId: number | string;
   messageId: number;
   text: string;
+  entities?: TelegramTextEntity[];
   replyMarkup?: TelegramReplyMarkup;
 }
 
@@ -482,6 +487,7 @@ export interface FakeEditedMessage {
   chatId: number | string;
   messageId: number;
   text: string;
+  entities?: TelegramTextEntity[];
   replyMarkup?: TelegramInlineKeyboardMarkup;
 }
 
@@ -490,6 +496,7 @@ export interface FakeSentPhoto {
   messageId: number;
   photo: string;
   caption?: string;
+  captionEntities?: TelegramTextEntity[];
   replyMarkup?: TelegramInlineKeyboardMarkup;
 }
 
@@ -638,7 +645,7 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
     editedReplyMarkups,
     answeredCallbacks,
 
-    async sendMessage({ chatId, text, replyMarkup }) {
+    async sendMessage({ chatId, text, entities, replyMarkup }) {
       if (transport.deadline?.isExpired()) {
         throw new BudgetExceededError("Execution budget exceeded in fake transport");
       }
@@ -657,11 +664,11 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
         return check;
       }
       nextMessageId += 1;
-      sentMessages.push({ chatId, messageId: nextMessageId, text, replyMarkup });
+      sentMessages.push({ chatId, messageId: nextMessageId, text, ...(entities ? { entities } : {}), replyMarkup });
       return { ok: true, messageId: nextMessageId };
     },
 
-    async sendPhoto({ chatId, photo, caption, replyMarkup }) {
+    async sendPhoto({ chatId, photo, caption, captionEntities, replyMarkup }) {
       if (transport.deadline?.isExpired()) {
         throw new BudgetExceededError("Execution budget exceeded in fake transport");
       }
@@ -704,12 +711,13 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
         messageId: nextMessageId,
         photo,
         caption,
+        ...(captionEntities ? { captionEntities } : {}),
         replyMarkup,
       });
       return { ok: true, messageId: nextMessageId };
     },
 
-    async editMessageText({ chatId, messageId, text, replyMarkup }) {
+    async editMessageText({ chatId, messageId, text, entities, replyMarkup }) {
       if (transport.deadline?.isExpired()) {
         throw new BudgetExceededError("Execution budget exceeded in fake transport");
       }
@@ -725,7 +733,7 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
       if (!check.ok) {
         return check;
       }
-      editedMessages.push({ chatId, messageId, text, replyMarkup });
+      editedMessages.push({ chatId, messageId, text, ...(entities ? { entities } : {}), replyMarkup });
       return { ok: true, messageId };
     },
 

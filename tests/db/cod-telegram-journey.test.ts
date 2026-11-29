@@ -987,7 +987,13 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     const card = await call(fixture.connectionAId, callbackUpdate(BUYER_A, `p:${fixture.productAId}`, "en"));
     expect(lastButton(card.transport, "ca:")).toMatchObject({ style: "success" });
     const added = await call(fixture.connectionAId, callbackUpdate(BUYER_A, `ca:${fixture.productAId}:1`, "en"));
-    expect(lastButton(added.transport, "cr:")).toMatchObject({ style: "danger" });
+    const edit = lastButton(added.transport, "ce:");
+    expect(edit?.text).toBe("Edit Bot A One");
+    const edited = await call(
+      fixture.connectionAId,
+      callbackUpdate(BUYER_A, edit!.callback_data!, "en", lastScreenMessage(added.transport)!.messageId),
+    );
+    expect(lastButton(edited.transport, "cr:")).toMatchObject({ style: "danger" });
     expect(lastButton(added.transport, "co:")).toMatchObject({ style: "primary" });
   });
 
@@ -1154,7 +1160,14 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(product.transport.sentPhotos).toHaveLength(1);
     const photo = product.transport.sentPhotos[0];
     expect(photo.photo).toBe("https://cdn.example.test/products/bot-a.jpg");
-    expect(photo.caption).toContain("Bot A One");
+    expect(photo.captionEntities?.map((entity) => [
+      entity.type,
+      photo.caption!.slice(entity.offset, entity.offset + entity.length),
+    ])).toEqual([
+      ["bold", "Bot A One"],
+      ["bold", "11.00 SAR"],
+      ["code", "1"],
+    ]);
     expect(photo.caption).toContain("Bot A description");
     expect(photo.caption).toContain("11.00 SAR");
     expect(photo.caption).toContain("In stock");
@@ -1169,8 +1182,9 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       ),
     ).toEqual([
       `ca:${fixture.productAId}:1`,
-      `ca:${fixture.productAId}:2`,
     ]);
+    const increase = inlineButtons(photo).find((button) => button.text === "+");
+    expect(increase?.callback_data).toBeDefined();
 
     // Text -> photo needs a replacement. The superseded text controls are
     // retired instead of creating competing active storefronts.
@@ -1183,6 +1197,17 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     ).toBe(true);
     expect(product.transport.sentMessages).toHaveLength(0);
     expect(product.transport.editedMessages).toHaveLength(0);
+
+    const selected = await call(
+      fixture.connectionAId,
+      callbackUpdate(BUYER_A, increase!.callback_data!, "en", photo.messageId, true),
+    );
+    expect(selected.status).toBe(200);
+    const selectedAdd = inlineButtons(selected.transport.editedMedia.at(-1)!).find(
+      (button) => button.callback_data?.startsWith("ca:"),
+    );
+    expect(withoutScreenRevision(selectedAdd!.callback_data!)).toBe(`ca:${fixture.productAId}:2`);
+    expect(await activeStorefrontRow(BUYER_A)).toMatchObject({ route: "product" });
   });
 
   it("keeps a usable text-only product card when the contract has no image", async () => {
@@ -1546,9 +1571,15 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       expect(retried.status).toBe(200);
       expect(await quantity()).toBe(afterFirst);
       expect(await db().select().from(cart)).toEqual([cartAfterFirst]);
-      expect(lastText(retried.transport)).toContain(
-        afterFirst ? `Bot A One × ${afterFirst}` : "Your cart is empty",
-      );
+      const retriedText = lastText(retried.transport);
+      if (action === "increase" || action === "decrease") {
+        expect(retriedText).toContain("Bot A One");
+        expect(retriedText).toContain(`Quantity: ${afterFirst}`);
+      } else {
+        expect(retriedText).toContain(
+          afterFirst ? `Bot A One × ${afterFirst}` : "Your cart is empty",
+        );
+      }
 
       const distinct = await call(
         fixture.connectionAId,
@@ -1675,7 +1706,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(product.status).toBe(200);
     expect(
       inlineButtons(product.transport.editedMessages.at(-1)!).some(
-        (button) => button.text === "أضف 1",
+        (button) => button.text === "أضف إلى السلة · 1",
       ),
     ).toBe(true);
 
@@ -1907,7 +1938,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(lastText(productEnglish.transport)).toContain("وصف المنتج أ");
     expect(
       inlineButtons(productEnglish.transport.editedMessages.at(-1)!).some(
-        (button) => button.text === "Add 1",
+        (button) => button.text === "Add to cart · 1",
       ),
     ).toBe(true);
 
