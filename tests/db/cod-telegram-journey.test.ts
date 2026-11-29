@@ -1499,10 +1499,14 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     )?.[1];
     expect(reference).toBeDefined();
 
-    // The active storefront message is deliberately not the receipt.
-    const bridge = confirmed.transport.editedMessages.at(-1)!;
-    expect(bridge.text).toContain(`Order ${reference} placed`);
-    expect(bridge.text).not.toContain("Subtotal:");
+    expect(confirmed.transport.sentMessages).toHaveLength(1);
+    expect(confirmed.transport.editedMessages).toHaveLength(0);
+    expect(confirmed.transport.editedReplyMarkups).toContainEqual(
+      expect.objectContaining({
+        messageId: reviewMessageId,
+        replyMarkup: { inline_keyboard: [] },
+      }),
+    );
 
     const orders = await db().select().from(order);
     expect(orders).toHaveLength(1);
@@ -2455,15 +2459,10 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       ),
     ).toBe(false);
 
-    const bridge = confirmed.transport.editedMessages.at(-1)!;
-    expect(bridge.text).toContain("placed");
-    expect(bridge.text).not.toContain("Subtotal:");
-    const bridgeMessageId = bridge.messageId;
-
-    const homeButton = inlineButtons(bridge).find(
+    const homeButton = inlineButtons(receipt!).find(
       (button) =>
         button.callback_data !== undefined &&
-        withoutScreenRevision(button.callback_data) === "home:new",
+        withoutScreenRevision(button.callback_data) === "home:receipt",
     );
     expect(homeButton).toBeDefined();
 
@@ -2473,7 +2472,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
         BUYER_A,
         homeButton!.callback_data!,
         undefined,
-        bridgeMessageId,
+        receiptId,
       ),
       "bot-secret-a",
       transport,
@@ -2518,7 +2517,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     const editedBeforeReplay = switched.transport.editedMessages.length;
     const replayed = await call(
       fixture.connectionAId,
-      callbackUpdate(BUYER_A, confirmData, undefined, bridgeMessageId),
+      callbackUpdate(BUYER_A, confirmData, undefined, reviewMessageId),
       "bot-secret-a",
       transport,
     );
@@ -3622,24 +3621,21 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       const receiptId = receipt.messageId;
       const reference = /ORD-[A-HJ-NP-Z2-9]{6}/.exec(receipt.text)?.[0];
       expect(reference).toBeDefined();
-      const bridge = confirmed.transport.editedMessages.find(
-        (entry) => entry.messageId === reviewId,
-      )!;
-      expect(bridge.text).toContain(`Order ${reference} placed`);
+      expect(confirmed.transport.editedMessages).toHaveLength(0);
       expect(await activeStorefrontRow(buyer)).toMatchObject({
         activeMessageId: reviewId,
         route: "receipt_bridge",
       });
 
-      const homeButton = inlineButtons(bridge).find(
+      const homeButton = inlineButtons(receipt).find(
         (button) =>
         button.callback_data !== undefined &&
-        withoutScreenRevision(button.callback_data) === "home:new",
+        withoutScreenRevision(button.callback_data) === "home:receipt",
       );
       expect(homeButton).toBeDefined();
       const home = await call(
         fixture.connectionAId,
-        callbackUpdate(buyer, homeButton!.callback_data!, "en", reviewId),
+        callbackUpdate(buyer, homeButton!.callback_data!, "en", receiptId),
         "bot-secret-a",
         transport,
       );
@@ -3977,15 +3973,22 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       );
       expect(first.status).toBe(200);
       expect(lastText(first.transport)).toContain("Welcome to");
-      expect(first.transport.sentMessages).toHaveLength(sentBefore);
-      expect(first.transport.editedMessages.at(-1)?.messageId).toBe(reviewId);
+      expect(first.transport.sentMessages).toHaveLength(sentBefore + 1);
+      const homeId = first.transport.sentMessages.at(-1)!.messageId;
+      expect(homeId).toBeGreaterThan(receiptId);
+      expect(first.transport.editedReplyMarkups).toContainEqual(
+        expect.objectContaining({
+          messageId: receiptId,
+          replyMarkup: { inline_keyboard: [] },
+        }),
+      );
       expect(
         first.transport.editedMessages.some(
           (entry) => entry.messageId === receiptId,
         ),
       ).toBe(false);
       expect(await activeStorefrontRow(buyer)).toMatchObject({
-        activeMessageId: reviewId,
+        activeMessageId: homeId,
         route: "home",
       });
 
@@ -4001,15 +4004,15 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
         transport,
       );
       expect(second.status).toBe(200);
-      expect(second.transport.sentMessages).toHaveLength(sentBefore);
-      expect(second.transport.editedMessages.at(-1)?.messageId).toBe(reviewId);
+      expect(second.transport.sentMessages).toHaveLength(sentBefore + 1);
+      expect(second.transport.editedMessages).toHaveLength(0);
       expect(
         second.transport.editedMessages.some(
           (entry) => entry.messageId === receiptId,
         ),
       ).toBe(false);
       expect(await activeStorefrontRow(buyer)).toMatchObject({
-        activeMessageId: reviewId,
+        activeMessageId: homeId,
         route: "home",
       });
     });

@@ -866,8 +866,7 @@ function bridgeOrderKeyboard(copy: CommerceCopy) {
 
 /**
  * The receipt is its own message so browsing can keep editing the active
- * storefront message without destroying the order reference. The active
- * message is reduced to a short confirmation and a fresh-home action.
+ * storefront message without destroying the order reference.
  */
 async function sendPlacedOrderReceipt(
   transport: TelegramTransport,
@@ -879,23 +878,6 @@ async function sendPlacedOrderReceipt(
     chatId,
     text: placedOrderText(result, copy),
     replyMarkup: placedOrderKeyboard(copy),
-  });
-}
-
-async function renderPlacedOrderBridge(
-  transport: TelegramTransport,
-  chatId: number,
-  messageId: number,
-  result: PlacedOrderReceipt,
-  copy: CommerceCopy,
-): Promise<void> {
-  setStorefrontRoute(transport, "receipt_bridge");
-
-  await editOrThrow(transport, {
-    chatId,
-    messageId,
-    text: `${copy.orderPlaced(result.reference)}\n\n${copy.reservedNote}`,
-    replyMarkup: bridgeOrderKeyboard(copy),
   });
 }
 
@@ -2756,6 +2738,7 @@ async function dispatchMessage(
             await sendOrThrow(transport, {
               chatId: message.chat.id,
               text: transferStateText(latest, copy),
+              replyMarkup: placedOrderKeyboard(copy),
             });
             await setStorefrontInputMode(transport, "none", null);
             if (activeMessageId !== undefined) {
@@ -3194,8 +3177,8 @@ async function dispatchCallback(
   let targetHasMedia = messageHasPhoto(message);
 
   if (receiptHome) {
-    targetMessageId = active?.messageId;
-    targetHasMedia = active?.hasMedia ?? false;
+    targetMessageId = undefined;
+    targetHasMedia = false;
   } else if (parsedToken.type === "homeNew") {
     targetMessageId = undefined;
   } else if (active) {
@@ -3545,9 +3528,7 @@ async function dispatchCallback(
 
       if (result.status === "placed") {
         // The receipt is a separate message so all later browsing edits keep
-        // the order reference intact. The active message becomes a compact
-        // confirmation with a fresh-home action, retiring stale confirm
-        // controls.
+        // the order reference intact. Retire the review controls after delivery.
         const receipt = await sendPlacedOrderReceipt(
           transport,
           chatId,
@@ -3556,13 +3537,9 @@ async function dispatchCallback(
         );
 
         if (receipt.ok) {
-          await renderPlacedOrderBridge(
-            transport,
-            chatId,
-            messageId,
-            result,
-            copy,
-          );
+          setStorefrontRoute(transport, "receipt_bridge");
+          await recordActiveStorefrontSafely(transport, messageId, activeMessageHasMedia);
+          await clearMessageKeyboard(transport, chatId, messageId);
           return;
         }
 
@@ -3927,9 +3904,12 @@ async function dispatchCallback(
   }
 
   if (parsedToken.type === "receiptHome") {
-    // A receipt is independent of the storefront. Reuse the active storefront
-    // when one exists; otherwise send the first one. Never edit or clear the
-    // receipt itself.
+    // A newer active screen is already below this receipt.
+    if (active && active.messageId > callbackMessageId) {
+      await clearMessageKeyboard(transport, chatId, callbackMessageId);
+      return;
+    }
+
     await renderHome(
       db,
       scope,
@@ -3938,7 +3918,7 @@ async function dispatchCallback(
       copy,
       transport,
       chatId,
-      targetMessageId,
+      undefined,
       homeRecoveryFor(
         commerceDb,
         connectionId,
@@ -3946,8 +3926,12 @@ async function dispatchCallback(
         chatId,
         context.language.locale,
       ),
-      targetHasMedia,
     );
+
+    await clearMessageKeyboard(transport, chatId, callbackMessageId);
+    if (active && active.messageId !== callbackMessageId) {
+      await clearMessageKeyboard(transport, chatId, active.messageId);
+    }
     return;
   }
 
