@@ -1160,7 +1160,14 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(product.transport.sentPhotos).toHaveLength(1);
     const photo = product.transport.sentPhotos[0];
     expect(photo.photo).toBe("https://cdn.example.test/products/bot-a.jpg");
-    expect(photo.caption).toContain("Bot A One");
+    expect(photo.captionEntities?.map((entity) => [
+      entity.type,
+      photo.caption!.slice(entity.offset, entity.offset + entity.length),
+    ])).toEqual([
+      ["bold", "Bot A One"],
+      ["bold", "11.00 SAR"],
+      ["code", "1"],
+    ]);
     expect(photo.caption).toContain("Bot A description");
     expect(photo.caption).toContain("11.00 SAR");
     expect(photo.caption).toContain("In stock");

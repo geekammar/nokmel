@@ -520,10 +520,15 @@ describe("telegram transport and error sanitization", () => {
 
       const transport = createFetchTelegramTransport(token);
 
+      const entities = [{ type: "bold" as const, offset: 0, length: 7 }];
+      await transport.sendMessage({ chatId: 123, text: "Product card", entities });
+      await transport.editMessageText({ chatId: 123, messageId: 77, text: "Updated card", entities });
+
       const sent = await transport.sendPhoto({
         chatId: 123,
         photo: "https://cdn.example.test/product.jpg",
         caption: "Product card",
+        captionEntities: entities,
         replyMarkup: {
           inline_keyboard: [[{ text: "Add 1", callback_data: "ca:p:1", style: "success" }]],
         },
@@ -538,6 +543,7 @@ describe("telegram transport and error sanitization", () => {
           type: "photo",
           media: "https://cdn.example.test/product.jpg",
           caption: "Updated card",
+          caption_entities: entities,
         },
       });
       expect(media.ok).toBe(true);
@@ -550,22 +556,28 @@ describe("telegram transport and error sanitization", () => {
       expect(markup.ok).toBe(true);
 
       expect(calls.map((call) => call.method)).toEqual([
+        "sendMessage",
+        "editMessageText",
         "sendPhoto",
         "editMessageMedia",
         "editMessageReplyMarkup",
       ]);
-      expect(calls[0].body.photo).toBe(
+      expect(calls[0].body.entities).toEqual(entities);
+      expect(calls[1].body.entities).toEqual(entities);
+      expect(calls[2].body.caption_entities).toEqual(entities);
+      expect(calls[2].body.photo).toBe(
         "https://cdn.example.test/product.jpg",
       );
-      expect(calls[0].body.caption).toBe("Product card");
-      expect(calls[0].body.reply_markup).toEqual({
+      expect(calls[2].body.caption).toBe("Product card");
+      expect(calls[2].body.reply_markup).toEqual({
         inline_keyboard: [[{ text: "Add 1", callback_data: "ca:p:1", style: "success" }]],
       });
-      expect(calls[1].body.media).toMatchObject({
+      expect(calls[3].body.media).toMatchObject({
         type: "photo",
         caption: "Updated card",
+        caption_entities: entities,
       });
-      expect(calls[2].body.reply_markup).toEqual({ inline_keyboard: [] });
+      expect(calls[4].body.reply_markup).toEqual({ inline_keyboard: [] });
     });
 
     it("classifies a missing media message as not_editable", async () => {

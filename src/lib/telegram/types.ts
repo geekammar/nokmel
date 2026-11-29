@@ -36,6 +36,12 @@ export interface TelegramPhotoSize {
   file_size?: number;
 }
 
+export interface TelegramTextEntity {
+  type: "bold" | "code";
+  offset: number;
+  length: number;
+}
+
 /**
  * Minimal `InputMediaPhoto` representation accepted by `editMessageMedia`.
  *
@@ -46,6 +52,7 @@ export interface TelegramInputMediaPhoto {
   type: "photo";
   media: string;
   caption?: string;
+  caption_entities?: TelegramTextEntity[];
 }
 
 export interface TelegramMessage {
@@ -147,6 +154,7 @@ export interface TelegramTransport {
   sendMessage(params: {
     chatId: number | string;
     text: string;
+    entities?: TelegramTextEntity[];
     replyMarkup?: TelegramReplyMarkup;
   }): Promise<TelegramSendResult>;
 
@@ -154,6 +162,7 @@ export interface TelegramTransport {
     chatId: number | string;
     photo: string;
     caption?: string;
+    captionEntities?: TelegramTextEntity[];
     replyMarkup?: TelegramInlineKeyboardMarkup;
   }): Promise<TelegramSendResult>;
 
@@ -161,6 +170,7 @@ export interface TelegramTransport {
     chatId: number | string;
     messageId: number;
     text: string;
+    entities?: TelegramTextEntity[];
     replyMarkup?: TelegramInlineKeyboardMarkup;
   }): Promise<TelegramSendResult>;
 

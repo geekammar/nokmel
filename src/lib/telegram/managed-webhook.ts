@@ -122,6 +122,7 @@ import type {
   ExecutionDeadline,
   TelegramErrorKind,
   TelegramInlineKeyboardButton,
+  TelegramTextEntity,
   TelegramMessage,
   TelegramSendResult,
   TelegramTransport,
@@ -628,6 +629,30 @@ function messageHasPhoto(message: TelegramMessage): boolean {
   return Array.isArray(message.photo) && message.photo.length > 0;
 }
 
+type StorefrontLine = string | readonly [text: string, style: TelegramTextEntity["type"], start?: number];
+
+function storefrontText(lines: StorefrontLine[], separator = "\n") {
+  const entities: TelegramTextEntity[] = [];
+  let text = "";
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) text += separator;
+    if (typeof line === "string") {
+      text += line;
+      continue;
+    }
+    const [content, type, start = 0] = line;
+    const length = content.length - start;
+    if (length > 0) entities.push({ type, offset: text.length + start, length });
+    text += content;
+  }
+  return { text, entities };
+}
+
+function quantityLine(copy: CommerceCopy, quantity: number): StorefrontLine {
+  const label = `${copy.quantityLabel}: `;
+  return [`${label}${quantity}`, "code", label.length];
+}
+
 function cartLinesText(cart: CartView): string {
   return cart.lines
     .map(
@@ -637,8 +662,8 @@ function cartLinesText(cart: CartView): string {
     .join("\n");
 }
 
-function cartText(cart: CartView, copy: CommerceCopy): string {
-  const lines = [copy.cart, "", cartLinesText(cart), ""];
+function cartText(cart: CartView, copy: CommerceCopy) {
+  const lines: StorefrontLine[] = [[copy.cart, "bold"], "", cartLinesText(cart), ""];
 
   if (cart.unavailableCount > 0) {
     lines.push(copy.cartUnavailableNote, "");
@@ -646,19 +671,19 @@ function cartText(cart: CartView, copy: CommerceCopy): string {
 
   lines.push(`${copy.subtotal}: ${money(cart.subtotal, cart.currency)}`);
   lines.push(`${copy.deliveryFee}: ${money(cart.deliveryFee, cart.currency)}`);
-  lines.push(`${copy.total}: ${money(cart.total, cart.currency)}`);
+  lines.push([`${copy.total}: ${money(cart.total, cart.currency)}`, "bold"]);
   lines.push(copy.cashOnDelivery);
 
-  return lines.join("\n");
+  return storefrontText(lines);
 }
 
 function reviewText(
   review: CheckoutReview,
   copy: CommerceCopy,
   vodafoneCashEnabled = false,
-): string {
-  const lines = [
-    copy.reviewTitle,
+) {
+  const lines: StorefrontLine[] = [
+    [copy.reviewTitle, "bold"],
     "",
     ...review.lines.map(
       (line) =>
@@ -667,7 +692,7 @@ function reviewText(
     "",
     `${copy.subtotal}: ${money(review.subtotal, review.currency)}`,
     `${copy.deliveryFee}: ${money(review.deliveryFee, review.currency)}`,
-    `${copy.total}: ${money(review.total, review.currency)}`,
+    [`${copy.total}: ${money(review.total, review.currency)}`, "bold"],
     `${copy.paymentLabel}: ${copy.cashOnDelivery}${
       vodafoneCashEnabled ? ` / ${copy.vodafoneCash}` : ""
     }`,
@@ -679,7 +704,7 @@ function reviewText(
     copy.reviewInstruction,
   ];
 
-  return lines.join("\n");
+  return storefrontText(lines);
 }
 
 function reviewKeyboard(
@@ -767,7 +792,7 @@ async function renderCartView(
 
   const params = {
     chatId,
-    text: cartText(cart, copy),
+    ...cartText(cart, copy),
     replyMarkup: cartKeyboard(cart, copy),
   };
 
@@ -796,7 +821,11 @@ async function renderCartItem(
   await editOrThrow(transport, {
     chatId,
     messageId,
-    text: `${line.name} × ${line.quantity} — ${money(line.lineTotal, cart.currency)}`,
+    ...storefrontText([
+      [line.name, "bold"],
+      quantityLine(copy, line.quantity),
+      [`${copy.total}: ${money(line.lineTotal, cart.currency)}`, "bold"],
+    ], "\n\n"),
     replyMarkup: {
       inline_keyboard: [
         [
@@ -822,7 +851,7 @@ async function renderReviewView(
 
   const params = {
     chatId,
-    text: reviewText(review, copy, vodafoneCashEnabled),
+    ...reviewText(review, copy, vodafoneCashEnabled),
     replyMarkup: reviewKeyboard(review, copy, vodafoneCashEnabled),
   };
 
@@ -1332,6 +1361,7 @@ async function editOrThrow(
     const sent = await transport.sendMessage({
       chatId: params.chatId,
       text: params.text,
+      entities: params.entities,
       replyMarkup,
     });
 
@@ -1544,15 +1574,15 @@ async function renderHome(
     { text: copy.languageButton, callback_data: tokens.languages("h") },
   ]);
 
-  const text = storefrontWelcomeLines(profile, storeName, copy.welcome).join(
-    "\n\n",
-  );
+  const [title, ...details] = storefrontWelcomeLines(profile, storeName, copy.welcome);
+  const content = storefrontText([[title, "bold"], ...details], "\n\n");
+  const { text, entities } = content;
   const replyMarkup = { inline_keyboard: keyboard };
   const photo = profile.coverUrl || profile.logoUrl || null;
 
   if (messageId !== undefined) {
     await renderStorefrontCard(
-      transport, chatId, messageId, activeMessageHasMedia, photo, text, replyMarkup,
+      transport, chatId, messageId, activeMessageHasMedia, photo, content, replyMarkup,
     );
     return;
   }
@@ -1562,6 +1592,7 @@ async function renderHome(
       chatId,
       photo,
       caption: text,
+      captionEntities: entities,
       replyMarkup: bindScreenRevision(
         transport,
         replyMarkup,
@@ -1578,7 +1609,7 @@ async function renderHome(
     }
   }
 
-  await sendActiveOrThrow(transport, { chatId, text, replyMarkup });
+  await sendActiveOrThrow(transport, { chatId, ...content, replyMarkup });
 }
 
 async function renderProducts(
@@ -1899,9 +1930,10 @@ async function renderStorefrontCard(
   messageId: number,
   activeMessageHasMedia: boolean,
   imageUrl: string | null,
-  text: string,
+  content: ReturnType<typeof storefrontText>,
   replyMarkup: { inline_keyboard: TelegramInlineKeyboardButton[][] },
 ): Promise<void> {
+  const { text, entities } = content;
   const boundReplyMarkup = bindScreenRevision(
     transport,
     replyMarkup,
@@ -1914,7 +1946,7 @@ async function renderStorefrontCard(
       const edited = await transport.editMessageMedia({
         chatId,
         messageId,
-        media: { type: "photo", media: imageUrl, caption: text },
+        media: { type: "photo", media: imageUrl, caption: text, caption_entities: entities },
         replyMarkup: boundReplyMarkup,
       });
 
@@ -1938,6 +1970,7 @@ async function renderStorefrontCard(
         chatId,
         photo: imageUrl,
         caption: text,
+        captionEntities: entities,
         replyMarkup: boundReplyMarkup,
       });
 
@@ -1957,7 +1990,7 @@ async function renderStorefrontCard(
         await editOnlyOrThrow(transport, {
           chatId,
           messageId,
-          text,
+          ...content,
           replyMarkup,
         });
         return;
@@ -1969,7 +2002,7 @@ async function renderStorefrontCard(
   await editOrThrow(transport, {
     chatId,
     messageId,
-    text,
+    ...content,
     replyMarkup,
   });
 }
@@ -2026,19 +2059,17 @@ async function renderProduct(
     ? contractAvailability.inStock && contractAvailability.available > 0
     : stock !== null && stock > 0;
 
-  const lines = [productRow.name];
-
-  if (productRow.description && productRow.description.trim().length > 0) {
-    lines.push(productRow.description.trim());
-  }
-
-  // Currency is store commerce configuration, never catalog content. When the
-  // store has no commerce setting yet, the price remains usable without one.
-  lines.push(money(productRow.price, cod.setting?.currency ?? ""));
+  const lines: StorefrontLine[] = [
+    [productRow.name, "bold"],
+    [money(productRow.price, cod.setting?.currency ?? ""), "bold"],
+  ];
 
   if (stock !== null) {
     lines.push(inStock ? copy.inStock : copy.outOfStock);
   }
+
+  const description = productRow.description?.trim();
+  if (description) lines.push(description);
 
   const keyboard: TelegramInlineKeyboardButton[][] = [];
 
@@ -2050,6 +2081,7 @@ async function renderProduct(
     if (inStock && stock !== null) {
       const maxQuantity = Math.min(5, stock);
       const quantity = Math.min(selectedQuantity, maxQuantity);
+      lines.push(quantityLine(copy, quantity));
       const selection: TelegramInlineKeyboardButton[] = [];
       if (quantity > 1) {
         selection.push({
@@ -2109,7 +2141,7 @@ async function renderProduct(
     messageId,
     activeMessageHasMedia,
     productImageUrl(productRow),
-    lines.join("\n\n"),
+    storefrontText(lines, "\n\n"),
     { inline_keyboard: keyboard },
   );
 }
