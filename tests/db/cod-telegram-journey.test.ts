@@ -956,6 +956,28 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(lastText(other.transport)).not.toContain(profile.welcome);
   });
 
+  it("opens a fresh storefront through /shop and retires the previous controls", async () => {
+    const transport = createFakeTelegramTransport();
+    const open = (command: string) => call(
+      fixture.connectionAId,
+      messageUpdate(BUYER_A, command, {}, "en"),
+      "bot-secret-a",
+      transport,
+    );
+
+    expect((await open("/start")).status).toBe(200);
+    const previous = transport.sentMessages.at(-1)!;
+    expect((await open("/shop")).status).toBe(200);
+    const latest = transport.sentMessages.at(-1)!;
+
+    expect(latest.messageId).toBeGreaterThan(previous.messageId);
+    expect(latest.text).toContain("Welcome to");
+    expect(transport.editedReplyMarkups).toContainEqual(expect.objectContaining({
+      messageId: previous.messageId,
+      replyMarkup: { inline_keyboard: [] },
+    }));
+  });
+
   it("renders distinct browse, purchase and removal actions", async () => {
     const home = await call(fixture.connectionAId, messageUpdate(BUYER_A, "/start", {}, "en"));
     const homeMessage = home.transport.sentMessages.at(-1)!;
