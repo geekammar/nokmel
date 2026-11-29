@@ -27,6 +27,7 @@ import {
   confirmVodafoneCashOrder,
   readCartForBuyer,
   readLatestBuyerCodOrder,
+  listRecentBuyerOrders,
   readPlacedOrderForCart,
   bindVodafoneCashTransferPromptMessage,
   listBuyerOutstandingVodafoneTransfers,
@@ -968,6 +969,55 @@ async function renderPlacedOrderOnActiveMessage(
   }
 }
 
+function myOrdersLabel(copy: CommerceCopy): string {
+  return copy === managedCommerceCopy("ar") ? "📦 طلباتي" : "📦 My orders";
+}
+
+async function renderMyOrders(
+  db: Database,
+  scope: StoreScope,
+  transport: TelegramTransport,
+  messageId: number | undefined,
+  copy: CommerceCopy,
+  buyer: BuyerOrderChat,
+): Promise<void> {
+  setStorefrontRoute(transport, "order");
+  const orders = await listRecentBuyerOrders(db, scope, buyer);
+  const arabic = copy === managedCommerceCopy("ar");
+  const keyboard = orders.map((order): TelegramInlineKeyboardButton[] => {
+    const status = order.fulfillmentStatus === "unfulfilled"
+      ? order.status
+      : order.fulfillmentStatus;
+    const isCod = order.paymentMethod === "cod";
+    const payment = isCod ? copy.cashOnDelivery : copy.vodafoneCash;
+    const statuses = copy.codOrderStatuses;
+    const label = Object.hasOwn(statuses, status)
+      ? statuses[status as keyof typeof statuses]
+      : copy.genericUnavailable;
+    return [{
+      text: `${order.reference} · ${payment} · ${label}`,
+      callback_data: isCod ? tokens.codOrder(order.id) : tokens.transferOrder(order.id),
+    }];
+  });
+  keyboard.push([{ text: copy.home, callback_data: tokens.home() }]);
+  const params = {
+    chatId: buyer.telegramChatId,
+    ...storefrontText([
+      [myOrdersLabel(copy), "bold"],
+      "",
+      orders.length
+        ? arabic ? "اختر طلبًا لعرض تفاصيله." : "Select an order to see its details."
+        : arabic ? "لا توجد طلبات بعد." : "You have no orders yet.",
+    ]),
+    replyMarkup: { inline_keyboard: keyboard },
+  };
+  if (messageId === undefined) {
+    await sendActiveOrThrow(transport, params);
+  } else {
+    await editOrThrow(transport, { ...params, messageId });
+  }
+}
+
 async function renderLatestCodOrder(
   db: Database,
   scope: StoreScope,
@@ -975,10 +1025,11 @@ async function renderLatestCodOrder(
   messageId: number,
   copy: CommerceCopy,
   buyer: BuyerOrderChat,
+  orderId?: string,
 ): Promise<void> {
   setStorefrontRoute(transport, "order");
 
-  const order = await readLatestBuyerCodOrder(db, scope, buyer);
+  const order = await readLatestBuyerCodOrder(db, scope, buyer, orderId);
   let text = copy.latestCodOrderUnavailable;
   if (order) {
     const status = order.fulfillmentStatus === "unfulfilled"
@@ -1487,6 +1538,10 @@ async function renderHome(
 
   if (cod.enabled) {
     keyboard.push([{ text: `🛒 ${copy.cart}`, callback_data: tokens.cart() }]);
+  }
+
+  if (recovery) {
+    keyboard.push([{ text: myOrdersLabel(copy), callback_data: tokens.myOrders() }]);
   }
 
   if (recovery && (await readLatestBuyerCodOrder(db, scope, recovery))) {
@@ -2345,6 +2400,7 @@ async function dispatchMessage(
     if (replaceCheckoutKeyboard) {
       const shortcuts = [{ text: openStoreLabel(copy) }];
       if (cod.enabled) shortcuts.push({ text: copy.cart });
+      if (buyerId !== null) shortcuts.push({ text: myOrdersLabel(copy) });
 
       const keyboard = await transport.sendMessage({
         chatId: message.chat.id,
@@ -2392,6 +2448,19 @@ async function dispatchMessage(
       transport,
       message.chat.id,
     );
+    return;
+  }
+
+  if (
+    text === "/orders" ||
+    text === myOrdersLabel(managedCommerceCopy("ar")) ||
+    text === myOrdersLabel(managedCommerceCopy("en"))
+  ) {
+    await renderMyOrders(db, scope, transport, activeMessageId, copy, {
+      connectionId,
+      telegramUserId: buyerId,
+      telegramChatId: message.chat.id,
+    });
     return;
   }
 
@@ -3175,12 +3244,60 @@ async function dispatchCallback(
     return;
   }
 
-  if (parsedToken.type === "latestCodOrder") {
-    await renderLatestCodOrder(db, scope, transport, messageId, copy, {
+  if (parsedToken.type === "transferOrder") {
+    if (!commerceDb) {
+      await editOrThrow(transport, {
+        chatId,
+        messageId,
+        text: copy.genericUnavailable,
+        replyMarkup: { inline_keyboard: homeKeyboard(copy) },
+      });
+      return;
+    }
+
+    const state = await readVodafoneCashOrderState(commerceDb, scope, {
+      connectionId,
+      telegramUserId: buyerId,
+      telegramChatId: chatId,
+      orderId: parsedToken.orderId,
+    });
+
+    if (!state) {
+      await editOrThrow(transport, {
+        chatId,
+        messageId,
+        text: copy.genericUnavailable,
+        replyMarkup: { inline_keyboard: homeKeyboard(copy) },
+      });
+      return;
+    }
+
+    await renderVodafoneOrderState(
+      transport,
+      chatId,
+      messageId,
+      state,
+      context.language.locale,
+      copy,
+    );
+    return;
+  }
+
+  if (parsedToken.type === "myOrders") {
+    await renderMyOrders(db, scope, transport, messageId, copy, {
       connectionId,
       telegramUserId: buyerId,
       telegramChatId: chatId,
     });
+    return;
+  }
+
+  if (parsedToken.type === "latestCodOrder" || parsedToken.type === "codOrder") {
+    await renderLatestCodOrder(db, scope, transport, messageId, copy, {
+      connectionId,
+      telegramUserId: buyerId,
+      telegramChatId: chatId,
+    }, parsedToken.type === "codOrder" ? parsedToken.orderId : undefined);
     return;
   }
 
@@ -3696,45 +3813,6 @@ async function dispatchCallback(
         text: `${copy.transferRecoveryTitle}\n\n${copy.transferRecoveryHint}`,
         replyMarkup: { inline_keyboard: keyboard },
       });
-      return;
-    }
-
-    if (parsedToken.type === "transferOrder") {
-      if (!commerceDb) {
-        await editOrThrow(transport, {
-          chatId,
-          messageId,
-          text: copy.genericUnavailable,
-          replyMarkup: { inline_keyboard: homeKeyboard(copy) },
-        });
-        return;
-      }
-
-      const state = await readVodafoneCashOrderState(commerceDb, scope, {
-        connectionId,
-        telegramUserId: buyerId,
-        telegramChatId: chatId,
-        orderId: parsedToken.orderId,
-      });
-
-      if (!state) {
-        await editOrThrow(transport, {
-          chatId,
-          messageId,
-          text: copy.genericUnavailable,
-          replyMarkup: { inline_keyboard: homeKeyboard(copy) },
-        });
-        return;
-      }
-
-      await renderVodafoneOrderState(
-        transport,
-        chatId,
-        messageId,
-        state,
-        context.language.locale,
-        copy,
-      );
       return;
     }
 

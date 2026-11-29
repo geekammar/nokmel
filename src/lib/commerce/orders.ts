@@ -1971,10 +1971,37 @@ export type BuyerOrderChat = {
   telegramChatId: number;
 };
 
+export async function listRecentBuyerOrders(
+  db: Database,
+  scope: StoreScope,
+  buyer: BuyerOrderChat,
+) {
+  assertStoreScope(scope);
+  return db
+    .select({
+      id: orderTable.id,
+      reference: orderTable.reference,
+      status: orderTable.status,
+      fulfillmentStatus: orderTable.fulfillmentStatus,
+      paymentMethod: orderTable.paymentMethod,
+    })
+    .from(orderTable)
+    .where(and(
+      eq(orderTable.storeId, scope.storeId),
+      eq(orderTable.connectionId, buyer.connectionId),
+      eq(orderTable.telegramUserId, buyer.telegramUserId),
+      eq(orderTable.telegramChatId, buyer.telegramChatId),
+      inArray(orderTable.paymentMethod, ["cod", "vodafone_cash"]),
+    ))
+    .orderBy(desc(orderTable.placedAt), desc(orderTable.createdAt), desc(orderTable.id))
+    .limit(10);
+}
+
 export async function readLatestBuyerCodOrder(
   db: Database,
   scope: StoreScope,
   input: BuyerOrderChat,
+  orderId?: string,
 ): Promise<BuyerCodOrder | null> {
   assertStoreScope(scope);
 
@@ -1993,6 +2020,7 @@ export async function readLatestBuyerCodOrder(
         eq(orderTable.telegramUserId, input.telegramUserId),
         eq(orderTable.telegramChatId, input.telegramChatId),
         eq(orderTable.paymentMethod, "cod"),
+        orderId ? eq(orderTable.id, orderId) : undefined,
       ),
     )
     .orderBy(
