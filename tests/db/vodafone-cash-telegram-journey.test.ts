@@ -486,7 +486,7 @@ async function placeVodafoneOrder(
   expect(prompt.status).toBe(200);
 
   const senderPrompt = prompt.transport.sentMessages.at(-1);
-  expect(senderPrompt?.text).toContain("wallet number");
+  expect(senderPrompt?.text).toMatch(/wallet number|رقم المحفظة/);
   const sender = await replyToPrompt(buyerId, senderPrompt!.messageId, "01012345678", prompt.transport);
   expect(sender.status).toBe(200);
   const promptMessage = sender.transport.sentMessages.at(-1);
@@ -579,6 +579,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
         message_id: started.promptMessageId,
         chat: { id: BUYER_A, type: "private" },
       },
+      text: undefined,
       photo: [{ file_id: "fixture_transfer_screenshot", file_unique_id: "test", width: 600, height: 800 }],
     }), started.transport);
     expect(receipt.status).toBe(200);
