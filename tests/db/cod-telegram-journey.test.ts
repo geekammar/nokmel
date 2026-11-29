@@ -3278,11 +3278,11 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       const again = await call(
         fixture.connectionAId,
         messageUpdate(buyer, "/start", {}, "en"),
+        "bot-secret-a",
+        start.transport,
       );
-      expect(again.transport.sentMessages).toHaveLength(0);
-      expect(again.transport.editedMessages.at(-1)?.messageId).toBe(
-        home.messageId,
-      );
+      const reopened = again.transport.sentMessages.at(-1)!;
+      expect(reopened.messageId).toBeGreaterThan(home.messageId);
 
       const unknownText = await call(
         fixture.connectionAId,
@@ -3290,10 +3290,10 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       );
       expect(unknownText.transport.sentMessages).toHaveLength(0);
       expect(unknownText.transport.editedMessages.at(-1)?.messageId).toBe(
-        home.messageId,
+        reopened.messageId,
       );
       expect(await activeStorefrontRow(buyer)).toMatchObject({
-        activeMessageId: home.messageId,
+        activeMessageId: reopened.messageId,
         route: "home",
         inputMode: "none",
         revision: 4,
@@ -4237,7 +4237,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       );
       expect(await activeStorefrontRow(buyer)).toEqual(activeBefore);
 
-      const activeMessage = lastScreenMessage(home.transport)!;
+      const activeMessage = home.transport.sentMessages.at(-1)!;
       const currentButton = inlineButtons(activeMessage).find((button) =>
         button.callback_data?.startsWith("langs:"),
       );
