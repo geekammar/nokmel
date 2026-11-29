@@ -429,9 +429,7 @@ async function reviewCart(
   );
   expect(reviewed.status).toBe(200);
 
-  const reviewMessage =
-    reviewed.transport.editedMessages.at(-1) ??
-    reviewed.transport.sentMessages.at(-1);
+  const reviewMessage = reviewed.transport.sentMessages.at(-1)!;
   const vodafoneButton = inlineButtons(reviewMessage!).find((button) =>
     button.callback_data?.startsWith("cv:"),
   );

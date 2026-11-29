@@ -866,6 +866,7 @@ async function completeReview(
     ),
   ).toBe(true);
 
+  const priorScreen = await activeStorefrontRow(buyerId, connectionId);
   const reviewed = await call(
     connectionId,
     messageUpdate(buyerId, "123 Synthetic Telegram Street"),
@@ -875,6 +876,15 @@ async function completeReview(
   expect(reviewed.transport.editedMessages).toHaveLength(0);
   expect(reviewed.transport.sentMessages.at(-1)?.text).toContain("Review your order");
   const reviewMessage = lastScreenMessage(reviewed.transport);
+  expect(reviewMessage?.messageId).not.toBe(priorScreen?.activeMessageId);
+  if (priorScreen) {
+    expect(reviewed.transport.editedReplyMarkups).toContainEqual(
+      expect.objectContaining({
+        messageId: priorScreen.activeMessageId,
+        replyMarkup: { inline_keyboard: [] },
+      }),
+    );
+  }
   expect(reviewMessage?.text).toContain("Review your order");
   expect(reviewMessage?.text).toContain("Subtotal: 22.00 SAR");
   expect(reviewMessage?.text).toContain("Delivery fee: 15.00 SAR");
@@ -1746,7 +1756,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     expect(lastText(added.transport)).toContain("المجموع الفرعي: 22.00 SAR");
     expect(lastText(added.transport)).toContain("رسوم التوصيل: 15.00 SAR");
     expect(lastText(added.transport)).toContain("الإجمالي: 37.00 SAR");
-    expect(lastText(added.transport)).toContain("الدفع عند الاستلام");
+    expect(lastText(added.transport)).not.toContain("الدفع عند الاستلام");
     const checkoutButton = lastButton(added.transport, "co:");
     expect(checkoutButton?.text).toBe("إتمام الطلب");
 
