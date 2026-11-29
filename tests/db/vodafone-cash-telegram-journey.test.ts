@@ -927,7 +927,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
     // /start still surfaces the remaining outstanding order.
     const start = await call(messageUpdate(BUYER_A, "/start"), verified.transport);
     expect(
-      lastMessageButtons(start.transport).some(
+      inlineButtons(start.transport.sentMessages.at(-1)!).some(
         (button) =>
         button.callback_data !== undefined &&
         withoutScreenRevision(button.callback_data) === "tfl",
@@ -1237,12 +1237,14 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(activeKey);
     expect(activeAfter).toEqual(activeBefore);
 
-    const currentButton = lastMessageButtons(home.transport).find((button) =>
+    const homeMessage = home.transport.sentMessages.at(-1)!;
+    expect(activeBefore?.activeMessageId).toBe(homeMessage.messageId);
+    const currentButton = inlineButtons(homeMessage).find((button) =>
       button.callback_data?.startsWith("langs:"),
     );
     expect(currentButton?.callback_data).toBeDefined();
     const current = await call(
-      callbackUpdate(BUYER_A, currentButton!.callback_data!, reviewId),
+      callbackUpdate(BUYER_A, currentButton!.callback_data!, homeMessage.messageId),
       placed.transport,
     );
     expect(current.status).toBe(200);
