@@ -580,6 +580,40 @@ describe("telegram transport and error sanitization", () => {
       expect(calls[4].body.reply_markup).toEqual({ inline_keyboard: [] });
     });
 
+    it.each([200, 400, 429, 502])("handles a rich review edit returning HTTP %i", async (status) => {
+      const calls: Array<Record<string, unknown>> = [];
+      globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+        calls.push(JSON.parse(String(init?.body)));
+        const responseStatus = calls.length === 1 ? status : 200;
+        return new Response(JSON.stringify(responseStatus === 200
+          ? { ok: true, result: { message_id: 77 } }
+          : { ok: false, description: "Rich content unavailable" }), {
+          status: responseStatus,
+        });
+      });
+
+      const richMessage = {
+        html: "<h2>راجع طلبك</h2>",
+        is_rtl: true,
+        skip_entity_detection: true as const,
+      };
+      const replyMarkup = { inline_keyboard: [[{ text: "Confirm", callback_data: "confirm" }]] };
+      const result = await createFetchTelegramTransport("test-token").editMessageText({
+        chatId: 123, messageId: 77, text: "Review order", richMessage, replyMarkup,
+      });
+
+      expect(calls[0]).toEqual({
+        chat_id: 123, message_id: 77, rich_message: richMessage, reply_markup: replyMarkup,
+      });
+      expect(calls).toHaveLength(status === 400 ? 2 : 1);
+      expect(result.ok).toBe(status === 200 || status === 400);
+      if (status === 400) {
+        expect(calls[1]).toEqual({
+          chat_id: 123, message_id: 77, text: "Review order", reply_markup: replyMarkup,
+        });
+      }
+    });
+
     it("classifies a missing media message as not_editable", async () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: false,
