@@ -339,6 +339,7 @@ export const order = pgTable(
       mode: "number",
     }),
     transferPromptToken: uuid("transfer_prompt_token"),
+    transferSenderPhone: text("transfer_sender_phone"),
     transferSnapshot: jsonb("transfer_snapshot"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
     cancellationReason: text("cancellation_reason"),
@@ -629,7 +630,8 @@ export const orderPaymentClaim = pgTable(
       .notNull()
       .references(() => store.id, { onDelete: "restrict" }),
     method: text("method").notNull().default("vodafone_cash"),
-    reference: text("reference").notNull(),
+    reference: text("reference"),
+    screenshotFileId: text("screenshot_file_id"),
     status: text("status").notNull().default("pending"),
     submittedAt: timestamp("submitted_at", {
       withTimezone: true,
@@ -669,7 +671,7 @@ export const orderPaymentClaim = pgTable(
     ),
     check(
       "order_payment_claim_reference_length_check",
-      sql`char_length(${table.reference}) BETWEEN 3 AND 80`,
+      sql`(${table.reference} IS NOT NULL AND char_length(${table.reference}) BETWEEN 3 AND 80 AND ${table.screenshotFileId} IS NULL) OR (${table.reference} IS NULL AND ${table.screenshotFileId} IS NOT NULL AND char_length(${table.screenshotFileId}) BETWEEN 1 AND 512)`,
     ),
     check(
       "order_payment_claim_decision_state_check",

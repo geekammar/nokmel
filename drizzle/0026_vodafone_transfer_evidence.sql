@@ -1,0 +1,5 @@
+ALTER TABLE "order_payment_claim" DROP CONSTRAINT "order_payment_claim_reference_length_check";--> statement-breakpoint
+ALTER TABLE "order_payment_claim" ALTER COLUMN "reference" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "order" ADD COLUMN "transfer_sender_phone" text;--> statement-breakpoint
+ALTER TABLE "order_payment_claim" ADD COLUMN "screenshot_file_id" text;--> statement-breakpoint
+ALTER TABLE "order_payment_claim" ADD CONSTRAINT "order_payment_claim_reference_length_check" CHECK (("order_payment_claim"."reference" IS NOT NULL AND char_length("order_payment_claim"."reference") BETWEEN 3 AND 80 AND "order_payment_claim"."screenshot_file_id" IS NULL) OR ("order_payment_claim"."reference" IS NULL AND "order_payment_claim"."screenshot_file_id" IS NOT NULL AND char_length("order_payment_claim"."screenshot_file_id") BETWEEN 1 AND 512));

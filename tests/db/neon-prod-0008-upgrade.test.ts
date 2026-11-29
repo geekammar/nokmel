@@ -230,6 +230,7 @@ describe.skipIf(!shouldRun)("real production runner 0008 to 0010 upgrade", () =>
         "0023_telegram_navigation_context",
         "0024_telegram_active_storefront",
         "0025_storefront_lock_and_input_prompt",
+        "0026_vodafone_transfer_evidence",
       ]);
       expect(output()).toContain(
         "Verified healthy prior release (0008_merchant_invitations_and_credentials)",
@@ -275,7 +276,7 @@ describe.skipIf(!shouldRun)("real production runner 0008 to 0010 upgrade", () =>
       const ledger = await setupPool!`
         select count(*)::int as count from drizzle.__drizzle_migrations
       `;
-      expect(ledger[0].count).toBe(26);
+      expect(ledger[0].count).toBe(27);
     },
     120_000,
   );

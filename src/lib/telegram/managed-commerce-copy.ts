@@ -66,6 +66,8 @@ export type CommerceCopy = {
   transferInstructionsGuidance: string;
   transferReferenceButton: string;
   transferReferencePrompt: string;
+  transferSenderPrompt: string;
+  transferScreenshotReceived: string;
   transferReferencePlaceholder: string;
   transferReferenceInvalid: string;
   transferReferenceLabel: string;
@@ -175,13 +177,15 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
     transferAccount: "Recipient name",
     transferInstructions: "Transfer instructions",
     transferInstructionsGuidance:
-      "Tap “I have transferred — submit reference” below, then reply to the next message with the reference from your receipt.",
-    transferReferenceButton: "I have transferred — submit reference",
+      "Tap “I have transferred” below. Then send the wallet number you paid from and either the reference or a screenshot.",
+    transferReferenceButton: "I have transferred",
     transferReferencePrompt:
-      "Reply to this message with the transfer reference from your Vodafone Cash receipt.",
-    transferReferencePlaceholder: "Transfer reference",
+      "Reply with your transfer reference or attach a screenshot of the transfer.",
+    transferSenderPrompt: "Reply with the Egyptian wallet number you sent the transfer from.",
+    transferScreenshotReceived: "Transfer screenshot received",
+    transferReferencePlaceholder: "Transfer details",
     transferReferenceInvalid:
-      "That reference is invalid. Reply to the prompt with the reference exactly as shown in your receipt (3–80 characters).",
+      "Reply with a valid transfer reference (3–80 characters) or attach a screenshot.",
     transferReferenceLabel: "Reference",
     transferSubmittedTitle: "Transfer reference received",
     transferAwaitingReview:
@@ -304,13 +308,15 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
     transferAccount: "اسم المستلم",
     transferInstructions: "تعليمات التحويل",
     transferInstructionsGuidance:
-      "اضغط «لقد حوّلت — إرسال المرجع» بالأسفل، ثم أرسل ردًا على الرسالة التالية يحتوي المرجع الموجود في الإيصال.",
-    transferReferenceButton: "لقد حوّلت — إرسال المرجع",
+      "اضغط «لقد حوّلت»، ثم أرسل رقم المحفظة التي حوّلت منها ومرجع التحويل أو صورة الإيصال.",
+    transferReferenceButton: "لقد حوّلت",
     transferReferencePrompt:
-      "أرسل ردًا على هذه الرسالة يحتوي مرجع التحويل الموجود في إيصال فودافون كاش.",
-    transferReferencePlaceholder: "مرجع التحويل",
+      "ردّ بمرجع التحويل أو أرفق صورة إيصال التحويل.",
+    transferSenderPrompt: "ردّ برقم المحفظة المصرية التي حوّلت منها.",
+    transferScreenshotReceived: "تم استلام صورة التحويل",
+    transferReferencePlaceholder: "بيانات التحويل",
     transferReferenceInvalid:
-      "المرجع غير صالح. أرسل ردًا على الرسالة يحتوي المرجع كما يظهر في الإيصال (٣–٨٠ حرفًا).",
+      "ردّ بمرجع تحويل صالح (٣–٨٠ حرفًا) أو أرفق صورة الإيصال.",
     transferReferenceLabel: "المرجع",
     transferSubmittedTitle: "تم استلام مرجع التحويل",
     transferAwaitingReview:
