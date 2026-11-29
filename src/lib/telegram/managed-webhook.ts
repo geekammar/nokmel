@@ -2665,16 +2665,11 @@ async function dispatchMessage(
           };
           if (!state.transferSenderPhone) {
             const phone = normalizeVodafoneSenderPhone(text);
-            if (!phone) {
-              await sendOrThrow(transport, {
-                chatId: message.chat.id,
-                text: copy.transferSenderPrompt,
-              });
-              return;
-            }
             const next = await requestVodafoneCashTransferReference(commerceDb, scope, {
               ...transferInput,
-              senderReply: { phone, promptMessageId, telegramChatId: message.chat.id },
+              senderReply: phone
+                ? { phone, promptMessageId, telegramChatId: message.chat.id }
+                : undefined,
             });
             if (next.status === "prompted") {
               const nextId = await sendTransferReferencePrompt(
