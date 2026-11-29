@@ -942,7 +942,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       placed.transport,
     );
     expect(
-      lastMessageButtons(buyerBStart.transport).some(
+      inlineButtons(buyerBStart.transport.sentMessages.at(-1)!).some(
         (button) =>
         button.callback_data !== undefined &&
         withoutScreenRevision(button.callback_data) === "tfl",
@@ -979,7 +979,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(eq(storeCommerceSetting.storeId, fixture.storeId));
 
     const start = await call(messageUpdate(BUYER_A, "/start"), placed.transport);
-    const recoveryButton = lastMessageButtons(start.transport).find(
+    const recoveryButton = inlineButtons(start.transport.sentMessages.at(-1)!).find(
       (button) =>
         button.callback_data !== undefined &&
         withoutScreenRevision(button.callback_data) === "tfl",
