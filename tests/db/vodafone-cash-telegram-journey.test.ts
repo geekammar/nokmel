@@ -621,7 +621,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(eq(storeCommerceSetting.storeId, fixture.storeId));
 
     const replay = await call(
-      callbackUpdate(BUYER_A, `cv:${first.cartId}:1`),
+      callbackUpdate(BUYER_A, `tfo:${first.orderId}`, first.instructionsMessageId),
       first.transport,
     );
     const replayText = lastText(replay.transport);
@@ -642,7 +642,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(eq(storeCommerceSetting.storeId, fixture.storeId));
 
     const secondReplay = await call(
-      callbackUpdate(BUYER_B, `cv:${second.cartId}:1`),
+      callbackUpdate(BUYER_B, `tfo:${second.orderId}`, second.instructionsMessageId),
       second.transport,
     );
     const secondReplayText = lastText(secondReplay.transport);
