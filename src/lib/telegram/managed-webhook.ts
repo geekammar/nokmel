@@ -990,8 +990,12 @@ async function renderMyOrders(
       : order.fulfillmentStatus;
     const isCod = order.paymentMethod === "cod";
     const payment = isCod ? copy.cashOnDelivery : copy.vodafoneCash;
+    const statuses = copy.codOrderStatuses;
+    const label = Object.hasOwn(statuses, status)
+      ? statuses[status as keyof typeof statuses]
+      : copy.genericUnavailable;
     return [{
-      text: `${order.reference} · ${payment} · ${copy.codOrderStatuses[status]}`,
+      text: `${order.reference} · ${payment} · ${label}`,
       callback_data: isCod ? tokens.codOrder(order.id) : tokens.transferOrder(order.id),
     }];
   });
