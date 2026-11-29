@@ -32,6 +32,7 @@ import {
   bindVodafoneCashTransferPromptMessage,
   listBuyerOutstandingVodafoneTransfers,
   readCheckoutAvailability,
+  normalizeVodafoneSenderPhone,
   readInventoryAvailability,
   readVodafoneCashOrderByPromptReply,
   readVodafoneCashOrderState,
@@ -1103,9 +1104,10 @@ async function sendTransferReferencePrompt(
     reference: string;
     total: string;
     currency: string;
+    senderPhoneCollected: boolean;
   },
   copy: CommerceCopy,
-  text = copy.transferReferencePrompt,
+  text = order.senderPhoneCollected ? copy.transferReferencePrompt : copy.transferSenderPrompt,
 ): Promise<number | null> {
   const result = await transport.sendMessage({
     chatId,
@@ -1117,7 +1119,9 @@ async function sendTransferReferencePrompt(
     ].join("\n"),
     replyMarkup: {
       force_reply: true,
-      input_field_placeholder: copy.transferReferencePlaceholder,
+      input_field_placeholder: order.senderPhoneCollected
+        ? copy.transferReferencePlaceholder
+        : copy.phoneLabel,
     },
   });
 
@@ -1180,10 +1184,10 @@ function transferStateText(
   }
 
   return [
-    copy.transferSubmittedTitle,
+    state.claim?.reference ? copy.transferSubmittedTitle : copy.transferScreenshotReceived,
     "",
     ...heading,
-    ...(state.claim
+    ...(state.claim?.reference
       ? ["", `${copy.transferReferenceLabel}: ${state.claim.reference}`]
       : []),
     "",
@@ -2654,6 +2658,34 @@ async function dispatchMessage(
           state.orderStatus !== "cancelled" &&
           state.fulfillmentStatus !== "cancelled"
         ) {
+          const transferInput = {
+            connectionId,
+            telegramUserId: buyerId,
+            orderId: state.orderId,
+          };
+          if (!state.transferSenderPhone) {
+            const phone = normalizeVodafoneSenderPhone(text);
+            const next = await requestVodafoneCashTransferReference(commerceDb, scope, {
+              ...transferInput,
+              senderReply: phone
+                ? { phone, promptMessageId, telegramChatId: message.chat.id }
+                : undefined,
+            });
+            if (next.status === "prompted") {
+              const nextId = await sendTransferReferencePrompt(
+                transport, message.chat.id, next, copy,
+              );
+              if (nextId !== null) {
+                await bindVodafoneCashTransferPromptMessage(commerceDb, scope, {
+                  ...transferInput,
+                  messageId: nextId,
+                  promptToken: next.promptToken,
+                });
+              }
+            }
+            return;
+          }
+
           const claim = await submitVodafoneCashTransferClaim(
             commerceDb,
             scope,
@@ -2664,6 +2696,9 @@ async function dispatchMessage(
               orderId: state.orderId,
               promptMessageId,
               reference: text,
+              screenshotFileId: messageHasPhoto(message)
+                ? message.photo?.at(-1)?.file_id
+                : undefined,
             },
           );
 
@@ -2718,14 +2753,14 @@ async function dispatchMessage(
           );
 
           if (latest) {
-            await renderVodafoneOrderState(
-              transport,
-              message.chat.id,
-              activeMessageId,
-              latest,
-              context.language.locale,
-              copy,
-            );
+            await sendOrThrow(transport, {
+              chatId: message.chat.id,
+              text: transferStateText(latest, copy),
+            });
+            await setStorefrontInputMode(transport, "none", null);
+            if (activeMessageId !== undefined) {
+              await clearMessageKeyboard(transport, message.chat.id, activeMessageId);
+            }
             return;
           }
         } else {

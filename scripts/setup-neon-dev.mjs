@@ -151,6 +151,7 @@ export const EXPECTED_MIGRATION_TAGS = [
   "0023_telegram_navigation_context",
   "0024_telegram_active_storefront",
   "0025_storefront_lock_and_input_prompt",
+  "0026_vodafone_transfer_evidence",
 ];
 
 const TENANT_TABLES = new Set(["app_user", "store", "store_membership"]);

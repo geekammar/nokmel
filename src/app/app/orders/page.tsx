@@ -368,6 +368,10 @@ function OrderCard({
           order.transferClaim
             ? {
                 reference: order.transferClaim.reference,
+                senderPhone: order.transferClaim.senderPhone,
+                screenshotHref: order.transferClaim.hasScreenshot
+                  ? `/api/merchant/orders/${order.id}/transfer-screenshot`
+                  : null,
                 status: order.transferClaim.status,
                 submittedAtLabel: `${dateFormat.format(order.transferClaim.submittedAt)} UTC`,
                 decidedAtLabel: order.transferClaim.decidedAt

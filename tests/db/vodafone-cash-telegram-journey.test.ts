@@ -292,11 +292,15 @@ function callbackUpdate(buyerId: number, data: string, messageId?: number) {
   };
 }
 
+const latestOutput = new WeakMap<FakeTelegramTransport, string>();
+
 async function call(
   body: unknown,
   transport: FakeTelegramTransport = createFakeTelegramTransport(),
   options?: { db?: Database },
 ) {
+  const editedCount = transport.editedMessages.length;
+  const sentCount = transport.sentMessages.length;
   const response = await handleManagedTelegramWebhookRequest(
     webhookRequest(body),
     fixture.connectionId,
@@ -307,6 +311,9 @@ async function call(
     },
   );
 
+  const edited = transport.editedMessages.slice(editedCount).at(-1);
+  const sent = transport.sentMessages.slice(sentCount).at(-1);
+  latestOutput.set(transport, edited?.text ?? sent?.text ?? latestOutput.get(transport) ?? "");
   return { status: response.status, transport };
 }
 
@@ -385,11 +392,7 @@ function lastMessageButtons(transport: FakeTelegramTransport) {
 }
 
 function lastText(transport: FakeTelegramTransport) {
-  return (
-    transport.editedMessages.at(-1)?.text ??
-    transport.sentMessages.at(-1)?.text ??
-    ""
-  );
+  return latestOutput.get(transport) ?? "";
 }
 
 async function reviewCart(
@@ -482,7 +485,11 @@ async function placeVodafoneOrder(
   );
   expect(prompt.status).toBe(200);
 
-  const promptMessage = prompt.transport.sentMessages.at(-1);
+  const senderPrompt = prompt.transport.sentMessages.at(-1);
+  expect(senderPrompt?.text).toMatch(/wallet number|رقم المحفظة/);
+  const sender = await replyToPrompt(buyerId, senderPrompt!.messageId, "01012345678", prompt.transport);
+  expect(sender.status).toBe(200);
+  const promptMessage = sender.transport.sentMessages.at(-1);
   expect(promptMessage?.replyMarkup).toMatchObject({ force_reply: true });
   expect(promptMessage?.messageId).toBeGreaterThan(0);
 
@@ -564,12 +571,36 @@ async function claimFor(orderId: string) {
 }
 
 describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
+  it("accepts a screenshot after the sender number and sends a separate receipt", async () => {
+    const started = await placeVodafoneOrder(BUYER_A);
+    const editsBefore = started.transport.editedMessages.length;
+    const receipt = await call(messageUpdate(BUYER_A, "", {
+      reply_to_message: {
+        message_id: started.promptMessageId,
+        chat: { id: BUYER_A, type: "private" },
+      },
+      text: undefined,
+      photo: [{ file_id: "fixture_transfer_screenshot", file_unique_id: "test", width: 600, height: 800 }],
+    }), started.transport);
+    expect(receipt.status).toBe(200);
+    expect(receipt.transport.editedMessages).toHaveLength(editsBefore);
+    expect(receipt.transport.sentMessages.at(-1)?.text).toContain("Transfer screenshot received");
+    expect(await claimFor(started.orderId)).toMatchObject({
+      reference: null,
+      screenshotFileId: "fixture_transfer_screenshot",
+      status: "pending",
+    });
+    const [saved] = await db().select().from(order).where(eq(order.id, started.orderId));
+    expect(saved.transferSenderPhone).toBe("01012345678");
+    expect(saved.paymentStatus).toBe("transfer_awaiting_review");
+  });
+
   it("uses the placement snapshot for replays and still services an existing order after disablement", async () => {
     const first = await placeVodafoneOrder(BUYER_A);
     expect(first.instructions).toContain("+201000000001");
     expect(first.instructions).toContain("Synthetic Merchant A");
     expect(first.instructions).toContain(
-      "Tap “I have transferred — submit reference” below, then reply to the next message with the reference from your receipt.",
+      "Tap “I have transferred” below. Then send the wallet number you paid from and either the reference or a screenshot.",
     );
 
     const firstOrder = await orderByReference(
@@ -590,7 +621,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(eq(storeCommerceSetting.storeId, fixture.storeId));
 
     const replay = await call(
-      callbackUpdate(BUYER_A, `cv:${first.cartId}:1`),
+      callbackUpdate(BUYER_A, `tfo:${first.orderId}`, first.instructionsMessageId),
       first.transport,
     );
     const replayText = lastText(replay.transport);
@@ -611,7 +642,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
       .where(eq(storeCommerceSetting.storeId, fixture.storeId));
 
     const secondReplay = await call(
-      callbackUpdate(BUYER_B, `cv:${second.cartId}:1`),
+      callbackUpdate(BUYER_B, `tfo:${second.orderId}`, second.instructionsMessageId),
       second.transport,
     );
     const secondReplayText = lastText(secondReplay.transport);
@@ -684,10 +715,10 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
     const placed = await placeVodafoneOrder(BUYER_A);
     expect(placed.instructions).toContain("تحويل فودافون كاش");
     expect(placed.instructions).toContain(
-      "اضغط «لقد حوّلت — إرسال المرجع» بالأسفل، ثم أرسل ردًا على الرسالة التالية يحتوي المرجع الموجود في الإيصال.",
+      "اضغط «لقد حوّلت»، ثم أرسل رقم المحفظة التي حوّلت منها ومرجع التحويل أو صورة الإيصال.",
     );
     const referenceButton = lastButton(placed.transport, "tr:");
-    expect(referenceButton?.text).toBe("لقد حوّلت — إرسال المرجع");
+    expect(referenceButton?.text).toBe("لقد حوّلت");
   });
 
   it("does not turn a reply to the instructions message into a claim", async () => {
@@ -748,7 +779,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
     expect(lastText(arabic.transport)).toContain("تحويل فودافون كاش");
     expect(lastText(arabic.transport)).toContain(reference);
     expect(lastText(arabic.transport)).toContain(
-      "اضغط «لقد حوّلت — إرسال المرجع» بالأسفل، ثم أرسل ردًا على الرسالة التالية يحتوي المرجع الموجود في الإيصال.",
+      "اضغط «لقد حوّلت»، ثم أرسل رقم المحفظة التي حوّلت منها ومرجع التحويل أو صورة الإيصال.",
     );
     expect(
       lastMessageButtons(arabic.transport).some(
@@ -786,7 +817,7 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
     );
     expect(lastText(english.transport)).toContain(reference);
     expect(lastText(english.transport)).toContain(
-      "Tap “I have transferred — submit reference” below, then reply to the next message with the reference from your receipt.",
+      "Tap “I have transferred” below. Then send the wallet number you paid from and either the reference or a screenshot.",
     );
     expect(
       lastMessageButtons(english.transport).some(

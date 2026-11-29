@@ -664,6 +664,7 @@ describe("committed migration files", () => {
       "0f29d78be312143064c35d7b255668055b70c1138e34d6b6cf2c88d25dcb7f08",
       "ded5caa8e1ada237bdbc1768a6a9817fb253c15e1ce82d2a2d8cb29d26be972f",
       "5748af4a7f6dbb1bd107609d295af3f4324c0c098423f22617e4cab533aac443",
+      "3a94cfdb07a3b418e20fff0a689baeca2c8e3fc86967342076d5a61d25eaf468",
     ]);
   });
 

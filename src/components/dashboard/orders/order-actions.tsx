@@ -71,6 +71,8 @@ type Copy = {
   transferTitle: string;
   transferAwaitingLabel: string;
   transferReferenceLabel: string;
+  transferScreenshotLabel: string;
+  transferSenderLabel: string;
   transferSubmittedAtLabel: string;
   transferDecidedAtLabel: string;
   transferDecidedByLabel: string;
@@ -133,7 +135,9 @@ const COPY: Record<MerchantLocale, Copy> = {
       "يمكنك مراجعة الطلب فقط. القبول والتجهيز والشحن والتوصيل والتحصيل والإلغاء غير متاحة حتى يعيد مسؤول المنصة تفعيل المتجر.",
     transferTitle: "تحويل فودافون كاش",
     transferAwaitingLabel: "تحويل بانتظار المراجعة",
-    transferReferenceLabel: "مرجع التحويل من العميل",
+    transferReferenceLabel: "إثبات التحويل من العميل",
+    transferScreenshotLabel: "عرض صورة التحويل",
+    transferSenderLabel: "رقم محفظة المرسل",
     transferSubmittedAtLabel: "وقت الإبلاغ",
     transferDecidedAtLabel: "وقت القرار",
     transferDecidedByLabel: "اتخذ القرار",
@@ -222,7 +226,9 @@ const COPY: Record<MerchantLocale, Copy> = {
       "You can review this order only. Accept, prepare, shipping, delivery, collection and cancel are unavailable until a platform administrator reactivates the store.",
     transferTitle: "Vodafone Cash transfer",
     transferAwaitingLabel: "Transfer awaiting review",
-    transferReferenceLabel: "Buyer transfer reference",
+    transferReferenceLabel: "Buyer transfer evidence",
+    transferScreenshotLabel: "View transfer screenshot",
+    transferSenderLabel: "Sender wallet number",
     transferSubmittedAtLabel: "Reported at",
     transferDecidedAtLabel: "Decided at",
     transferDecidedByLabel: "Decided by",
@@ -299,7 +305,9 @@ type Confirmation =
   | null;
 
 export type MerchantOrderTransferClaimView = {
-  reference: string;
+  reference: string | null;
+  senderPhone?: string | null;
+  screenshotHref?: string | null;
   status: string;
   submittedAtLabel: string;
   decidedAtLabel: string | null;
@@ -333,9 +341,17 @@ function TransferClaimDetails({
           {copy.transferClaimStatus[claim.status] ?? claim.status}
         </span>
       </div>
-      <p className="break-all font-semibold" dir="ltr">
-        {claim.reference}
-      </p>
+      {claim.senderPhone && (
+        <p>{copy.transferSenderLabel} <bdi>{claim.senderPhone}</bdi></p>
+      )}
+      {claim.reference && (
+        <p className="break-all font-semibold" dir="ltr">{claim.reference}</p>
+      )}
+      {claim.screenshotHref && (
+        <a className="underline" href={claim.screenshotHref} target="_blank" rel="noreferrer">
+          {copy.transferScreenshotLabel}
+        </a>
+      )}
       <p className="text-sm font-semibold">
         {total} {currency}
       </p>

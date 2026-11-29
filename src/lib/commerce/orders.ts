@@ -168,9 +168,10 @@ export type VodafoneCashOrderState = {
   cancellationReason: string | null;
   transferSnapshot: TransferSnapshot | null;
   transferPromptMessageId: number | null;
+  transferSenderPhone: string | null;
   claim: {
     status: string;
-    reference: string;
+    reference: string | null;
     submittedAt: Date;
     decidedAt: Date | null;
     decidedBy: string | null;
@@ -201,7 +202,9 @@ export type MerchantOrderItem = {
 
 export type MerchantTransferClaim = {
   id: string;
-  reference: string;
+  reference: string | null;
+  senderPhone: string | null;
+  hasScreenshot: boolean;
   status: string;
   submittedAt: Date;
   decidedAt: Date | null;
@@ -385,6 +388,14 @@ export function normalizePhone(value: unknown): string | null {
   if (digits.length < 7 || digits.length > 15) return null;
 
   return trimmed.startsWith("+") ? `+${digits}` : digits;
+}
+
+export function normalizeVodafoneSenderPhone(value: unknown): string | null {
+  const phone = normalizePhone(value);
+  if (!phone) return null;
+
+  const local = phone.startsWith("+20") ? `0${phone.slice(3)}` : phone;
+  return /^01[0125][0-9]{8}$/.test(local) ? local : null;
 }
 
 export function normalizeAddress(value: unknown): string | null {
@@ -2107,6 +2118,7 @@ export type RequestTransferReferenceResult =
   | ({
       status: "prompted";
       promptToken: string;
+      senderPhoneCollected: boolean;
     } & VodafoneTransferOrderSummary)
   | ({
       status: "already_submitted";
@@ -2200,6 +2212,7 @@ function orderStateFor(
     cancellationReason: row.cancellationReason,
     transferSnapshot: parseTransferSnapshot(row.transferSnapshot),
     transferPromptMessageId: row.transferPromptMessageId,
+    transferSenderPhone: row.transferSenderPhone,
     claim: claim
       ? {
           status: claim.status,
@@ -2430,6 +2443,7 @@ export async function requestVodafoneCashTransferReference(
     connectionId: string;
     telegramUserId: number;
     orderId: string;
+    senderReply?: { phone: string; promptMessageId: number; telegramChatId: number };
   },
 ): Promise<RequestTransferReferenceResult> {
   assertStoreScope(scope);
@@ -2461,12 +2475,23 @@ export async function requestVodafoneCashTransferReference(
       return { status: "invalid_state", paymentStatus: row.paymentStatus };
     }
 
+    const reply = input.senderReply;
+    const senderPhone = normalizeVodafoneSenderPhone(reply?.phone);
+    if (reply && (
+      row.transferSenderPhone !== null ||
+      row.telegramChatId !== reply.telegramChatId ||
+      row.transferPromptMessageId !== reply.promptMessageId ||
+      !row.transferPromptToken ||
+      !senderPhone
+    )) return { status: "not_found" };
+
     const now = new Date();
     const promptToken = crypto.randomUUID();
     const [updated] = await tx
       .update(orderTable)
       .set({
         transferReferenceRequestedAt: now,
+        transferSenderPhone: senderPhone ?? row.transferSenderPhone,
         transferPromptMessageId: null,
         transferPromptToken: promptToken,
         updatedAt: now,
@@ -2485,6 +2510,7 @@ export async function requestVodafoneCashTransferReference(
     return {
       status: "prompted",
       promptToken,
+      senderPhoneCollected: updated.transferSenderPhone !== null,
       ...transferSummary(updated),
     };
   });
@@ -2563,12 +2589,17 @@ export async function submitVodafoneCashTransferClaim(
     orderId: string;
     promptMessageId: number;
     reference: unknown;
+    screenshotFileId?: string;
   },
 ): Promise<SubmitTransferClaimResult> {
   assertStoreScope(scope);
 
   const reference = normalizeTransferReference(input.reference);
-  if (!reference) return { status: "invalid_reference" };
+  const screenshotFileId = input.screenshotFileId;
+  if (screenshotFileId !== undefined
+    ? !/^[A-Za-z0-9_-]{1,512}$/.test(screenshotFileId)
+    : !reference
+  ) return { status: "invalid_reference" };
 
   return db.transaction(async (tx) => {
     if (!(await connectionIsCurrent(tx, scope, input.connectionId))) {
@@ -2608,6 +2639,8 @@ export async function submitVodafoneCashTransferClaim(
       return { status: "prompt_superseded" };
     }
 
+    if (screenshotFileId && !row.transferSenderPhone) return { status: "invalid_reference" };
+
     const now = new Date();
     const [claim] = await tx
       .insert(orderPaymentClaim)
@@ -2615,7 +2648,8 @@ export async function submitVodafoneCashTransferClaim(
         orderId: row.id,
         storeId: scope.storeId,
         method: "vodafone_cash",
-        reference,
+        reference: screenshotFileId ? null : reference,
+        screenshotFileId,
         status: "pending",
         submittedAt: now,
       })
@@ -3678,6 +3712,8 @@ async function loadMerchantOrderViews(
         id: orderPaymentClaim.id,
         orderId: orderPaymentClaim.orderId,
         reference: orderPaymentClaim.reference,
+        senderPhone: orderTable.transferSenderPhone,
+        screenshotFileId: orderPaymentClaim.screenshotFileId,
         status: orderPaymentClaim.status,
         submittedAt: orderPaymentClaim.submittedAt,
         decidedAt: orderPaymentClaim.decidedAt,
@@ -3686,6 +3722,7 @@ async function loadMerchantOrderViews(
         decisionNote: orderPaymentClaim.decisionNote,
       })
       .from(orderPaymentClaim)
+      .innerJoin(orderTable, eq(orderTable.id, orderPaymentClaim.orderId))
       .leftJoin(appUser, eq(appUser.id, orderPaymentClaim.decidedBy))
       .where(inArray(orderPaymentClaim.orderId, orderIds)),
   ]);
@@ -3716,6 +3753,8 @@ async function loadMerchantOrderViews(
     claimsByOrder.set(claim.orderId, {
       id: claim.id,
       reference: claim.reference,
+      senderPhone: claim.senderPhone,
+      hasScreenshot: claim.screenshotFileId !== null,
       status: claim.status,
       submittedAt: claim.submittedAt,
       decidedAt: claim.decidedAt,
