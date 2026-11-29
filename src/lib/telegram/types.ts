@@ -171,6 +171,7 @@ export interface TelegramTransport {
     messageId: number;
     text: string;
     entities?: TelegramTextEntity[];
+    richMessage?: { html: string; is_rtl: boolean; skip_entity_detection: true };
     replyMarkup?: TelegramInlineKeyboardMarkup;
   }): Promise<TelegramSendResult>;
 

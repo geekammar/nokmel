@@ -677,12 +677,12 @@ function cartText(cart: CartView, copy: CommerceCopy) {
   return storefrontText(lines);
 }
 
-function reviewText(
+function reviewLines(
   review: CheckoutReview,
   copy: CommerceCopy,
   vodafoneCashEnabled = false,
-) {
-  const lines: StorefrontLine[] = [
+): StorefrontLine[] {
+  return [
     [copy.reviewTitle, "bold"],
     "",
     ...review.lines.map(
@@ -703,8 +703,21 @@ function reviewText(
     "",
     copy.reviewInstruction,
   ];
+}
 
-  return storefrontText(lines);
+function richReviewHtml(lines: StorefrontLine[]): string {
+  return lines.map((line, index) => {
+    const value = typeof line === "string" ? line : line[0];
+    const escaped = value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll("\n", "<br>");
+    if (index === 0) return `<h2>${escaped}</h2>`;
+    if (!escaped) return "<br>";
+    if (typeof line !== "string") return `<p><strong>${escaped}</strong></p>`;
+    return `<p>${escaped}</p>`;
+  }).join("");
 }
 
 function reviewKeyboard(
@@ -849,14 +862,27 @@ async function renderReviewView(
 ): Promise<void> {
   setStorefrontRoute(transport, "review");
 
+  const lines = reviewLines(review, copy, vodafoneCashEnabled);
   const params = {
     chatId,
-    ...reviewText(review, copy, vodafoneCashEnabled),
+    ...storefrontText(lines),
     replyMarkup: reviewKeyboard(review, copy, vodafoneCashEnabled),
   };
 
   if (messageId) {
-    await editOrThrow(transport, { ...params, messageId });
+    const pilotStoreId = process.env.NOKMEL_TELEGRAM_RICH_REVIEW_STORE_ID?.trim();
+    const useRichReview = pilotStoreId && storefrontLifecycle(transport)?.binding.storeId === pilotStoreId;
+    await editOrThrow(transport, {
+      ...params,
+      messageId,
+      ...(useRichReview ? {
+        richMessage: {
+          html: richReviewHtml(lines),
+          is_rtl: copy === managedCommerceCopy("ar"),
+          skip_entity_detection: true,
+        },
+      } : {}),
+    });
   } else {
     await sendActiveOrThrow(transport, params);
   }

@@ -356,7 +356,7 @@ export function createFetchTelegramTransport(
       };
     },
 
-    async editMessageText({ chatId, messageId, text, entities, replyMarkup }): Promise<TelegramSendResult> {
+    async editMessageText({ chatId, messageId, text, entities, richMessage, replyMarkup }): Promise<TelegramSendResult> {
       const check = validatePayloadLimits(text, replyMarkup);
       if (!check.ok) {
         return check;
@@ -372,7 +372,23 @@ export function createFetchTelegramTransport(
         body.reply_markup = replyMarkup;
       }
 
-      const res = await postTelegram<{ message_id?: number }>("editMessageText", body);
+      const edit = (payload: Record<string, unknown>) =>
+        postTelegram<{ message_id?: number }>("editMessageText", payload);
+
+      let res = richMessage
+        ? await edit({
+            chat_id: chatId,
+            message_id: messageId,
+            rich_message: richMessage,
+            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+          })
+        : await edit(body);
+
+      // A rejected rich edit can safely fall back on the same message. Avoid
+      // a second edit when delivery is ambiguous or Telegram is rate limiting.
+      if (richMessage && !res.ok && res.httpStatus === 400 && res.errorKind !== "rate_limited") {
+        res = await edit(body);
+      }
       if (!res.ok) {
         return {
           ok: false,
