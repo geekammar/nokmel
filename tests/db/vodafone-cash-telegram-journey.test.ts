@@ -585,6 +585,26 @@ describe.skipIf(!shouldRun)("Vodafone Cash managed Telegram journey", () => {
     expect(receipt.status).toBe(200);
     expect(receipt.transport.editedMessages).toHaveLength(editsBefore);
     expect(receipt.transport.sentMessages.at(-1)?.text).toContain("Transfer screenshot received");
+    const receiptMessage = receipt.transport.sentMessages.at(-1)!;
+    const home = inlineButtons(receiptMessage).find(
+      (button) => button.callback_data === "home:receipt",
+    );
+    expect(home?.callback_data).toBeDefined();
+    const returned = await call(
+      callbackUpdate(BUYER_A, home!.callback_data!, receiptMessage.messageId),
+      receipt.transport,
+    );
+    expect(returned.status).toBe(200);
+    const storefront = returned.transport.sentMessages.at(-1)!;
+    expect(storefront.messageId).toBeGreaterThan(receiptMessage.messageId);
+    expect(storefront.text).toContain("Welcome");
+    expect(returned.transport.editedMessages).toHaveLength(editsBefore);
+    expect(returned.transport.editedReplyMarkups).toContainEqual(
+      expect.objectContaining({
+        messageId: receiptMessage.messageId,
+        replyMarkup: { inline_keyboard: [] },
+      }),
+    );
     expect(await claimFor(started.orderId)).toMatchObject({
       reference: null,
       screenshotFileId: "fixture_transfer_screenshot",
