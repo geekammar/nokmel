@@ -85,6 +85,7 @@ export type CommerceCopy = {
   transferAmountLabel: string;
   reviewTitle: string;
   reviewInstruction: string;
+  choosePayment: string;
   confirmButton: string;
   backToCart: string;
   sharePhone: string;
@@ -204,6 +205,7 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
     reviewTitle: "Review your order",
     reviewInstruction:
       "Confirm only if these details, prices and the delivery fee are correct.",
+    choosePayment: "Check your details, then choose how to pay.",
     confirmButton: "Confirm order — cash on delivery",
     backToCart: "Back to cart",
     sharePhone: "Share phone",
@@ -332,6 +334,7 @@ const COPY: Record<ManagedCommerceLocale, CommerceCopy> = {
     reviewTitle: "راجع طلبك",
     reviewInstruction:
       "أكّد فقط إذا كانت هذه التفاصيل والأسعار ورسوم التوصيل صحيحة.",
+    choosePayment: "راجع بياناتك، ثم اختر طريقة الدفع.",
     confirmButton: "تأكيد الطلب — الدفع عند الاستلام",
     backToCart: "العودة إلى السلة",
     sharePhone: "مشاركة الهاتف",

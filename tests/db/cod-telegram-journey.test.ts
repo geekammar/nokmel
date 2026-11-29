@@ -872,6 +872,8 @@ async function completeReview(
     secret,
   );
   expect(reviewed.status).toBe(200);
+  expect(reviewed.transport.editedMessages).toHaveLength(0);
+  expect(reviewed.transport.sentMessages.at(-1)?.text).toContain("Review your order");
   const reviewMessage = lastScreenMessage(reviewed.transport);
   expect(reviewMessage?.text).toContain("Review your order");
   expect(reviewMessage?.text).toContain("Subtotal: 22.00 SAR");

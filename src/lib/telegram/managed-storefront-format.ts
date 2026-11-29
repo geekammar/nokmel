@@ -1,4 +1,4 @@
-import type { CartView, CheckoutReview } from "@/lib/commerce/orders";
+import type { CartView } from "@/lib/commerce/orders";
 import type { CommerceCopy } from "./managed-commerce-copy";
 import type { TelegramTextEntity } from "./types";
 
@@ -49,37 +49,8 @@ export function cartText(cart: CartView, copy: CommerceCopy) {
   lines.push(`${copy.subtotal}: ${money(cart.subtotal, cart.currency)}`);
   lines.push(`${copy.deliveryFee}: ${money(cart.deliveryFee, cart.currency)}`);
   lines.push([`${copy.total}: ${money(cart.total, cart.currency)}`, "bold"]);
-  lines.push(copy.cashOnDelivery);
 
   return storefrontText(lines);
-}
-
-export function reviewLines(
-  review: CheckoutReview,
-  copy: CommerceCopy,
-  vodafoneCashEnabled = false,
-): StorefrontLine[] {
-  return [
-    [copy.reviewTitle, "bold"],
-    "",
-    ...review.lines.map(
-      (line) =>
-        `${line.name} × ${line.quantity} — ${line.unitPrice} × ${line.quantity} = ${money(line.lineTotal, review.currency)}`,
-    ),
-    "",
-    `${copy.subtotal}: ${money(review.subtotal, review.currency)}`,
-    `${copy.deliveryFee}: ${money(review.deliveryFee, review.currency)}`,
-    [`${copy.total}: ${money(review.total, review.currency)}`, "bold"],
-    `${copy.paymentLabel}: ${copy.cashOnDelivery}${
-      vodafoneCashEnabled ? ` / ${copy.vodafoneCash}` : ""
-    }`,
-    "",
-    `${copy.nameLabel}: ${review.customerName}`,
-    `${copy.phoneLabel}: ${review.customerPhone}`,
-    `${copy.addressLabel}: ${review.deliveryAddress}`,
-    "",
-    copy.reviewInstruction,
-  ];
 }
 
 export function richReviewHtml(lines: StorefrontLine[]): string {
