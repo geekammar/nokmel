@@ -1571,9 +1571,15 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
       expect(retried.status).toBe(200);
       expect(await quantity()).toBe(afterFirst);
       expect(await db().select().from(cart)).toEqual([cartAfterFirst]);
-      expect(lastText(retried.transport)).toContain(
-        afterFirst ? `Bot A One × ${afterFirst}` : "Your cart is empty",
-      );
+      const retriedText = lastText(retried.transport);
+      if (action === "increase" || action === "decrease") {
+        expect(retriedText).toContain("Bot A One");
+        expect(retriedText).toContain(`Quantity: ${afterFirst}`);
+      } else {
+        expect(retriedText).toContain(
+          afterFirst ? `Bot A One × ${afterFirst}` : "Your cart is empty",
+        );
+      }
 
       const distinct = await call(
         fixture.connectionAId,
