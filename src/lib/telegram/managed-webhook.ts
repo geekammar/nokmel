@@ -909,6 +909,7 @@ async function sendPhonePrompt(
     replyMarkup: {
       keyboard: [
         [{ text: copy.sharePhone, request_contact: true }],
+        [{ text: openStoreLabel(copy) }],
         [
           { text: copy.cart },
           { text: copy.languageButton },
@@ -939,6 +940,7 @@ async function sendAddressPrompt(
     text,
     replyMarkup: {
       keyboard: [
+        [{ text: openStoreLabel(copy) }],
         [
           { text: copy.cart },
           { text: copy.languageButton },
@@ -2350,10 +2352,15 @@ async function renderProductBack(
   );
 }
 
+function openStoreLabel(copy: CommerceCopy): string {
+  return copy === managedCommerceCopy("ar") ? "🏪 فتح المتجر" : "🏪 Open store";
+}
+
 function phoneReplyMarkup(copy: CommerceCopy) {
   return {
     keyboard: [
       [{ text: copy.sharePhone, request_contact: true }],
+      [{ text: openStoreLabel(copy) }],
       [{ text: copy.cart }, { text: copy.languageButton }],
     ],
     resize_keyboard: true,
@@ -2411,7 +2418,13 @@ async function dispatchMessage(
   );
   const { copy, plan } = context;
 
-  if (text === "/start" || text.startsWith("/start ")) {
+  if (
+    text === "/start" ||
+    text.startsWith("/start ") ||
+    text === "/shop" ||
+    text === openStoreLabel(managedCommerceCopy("ar")) ||
+    text === openStoreLabel(managedCommerceCopy("en"))
+  ) {
     await renderHome(
       db,
       scope,
@@ -2420,7 +2433,7 @@ async function dispatchMessage(
       copy,
       transport,
       message.chat.id,
-      activeMessageId,
+      undefined,
       homeRecoveryFor(
         commerceDb,
         connectionId,
@@ -2428,8 +2441,10 @@ async function dispatchMessage(
         message.chat.id,
         context.language.locale,
       ),
-      activeMessageHasMedia,
     );
+    if (activeMessageId !== undefined) {
+      await clearMessageKeyboard(transport, message.chat.id, activeMessageId);
+    }
     return;
   }
 
