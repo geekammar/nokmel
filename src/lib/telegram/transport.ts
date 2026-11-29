@@ -638,6 +638,10 @@ export function validateCaptionLimits(
   return validatePayloadLimits("", replyMarkup);
 }
 
+// Separate fake transports can serve successive webhook requests for the same
+// chat. Telegram never reuses a message ID within that chat.
+let nextFakeMessageId = 1000;
+
 /**
  * Creates an in-memory fake transport for hermetic testing.
  */
@@ -649,8 +653,6 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
   const editedMedia: FakeEditedMedia[] = [];
   const editedReplyMarkups: FakeEditedReplyMarkup[] = [];
   const answeredCallbacks: FakeAnsweredCallback[] = [];
-
-  let nextMessageId = 1000;
 
   const transport: FakeTelegramTransport = {
     sentMessages,
@@ -679,9 +681,9 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
       if (!check.ok) {
         return check;
       }
-      nextMessageId += 1;
-      sentMessages.push({ chatId, messageId: nextMessageId, text, ...(entities ? { entities } : {}), replyMarkup });
-      return { ok: true, messageId: nextMessageId };
+      nextFakeMessageId += 1;
+      sentMessages.push({ chatId, messageId: nextFakeMessageId, text, ...(entities ? { entities } : {}), replyMarkup });
+      return { ok: true, messageId: nextFakeMessageId };
     },
 
     async sendPhoto({ chatId, photo, caption, captionEntities, replyMarkup }) {
@@ -720,17 +722,17 @@ export function createFakeTelegramTransport(): FakeTelegramTransport {
         });
         return check;
       }
-      nextMessageId += 1;
+      nextFakeMessageId += 1;
       photoAttempts.push({ chatId, photo, caption, replyMarkup, ok: true });
       sentPhotos.push({
         chatId,
-        messageId: nextMessageId,
+        messageId: nextFakeMessageId,
         photo,
         caption,
         ...(captionEntities ? { captionEntities } : {}),
         replyMarkup,
       });
-      return { ok: true, messageId: nextMessageId };
+      return { ok: true, messageId: nextFakeMessageId };
     },
 
     async editMessageText({ chatId, messageId, text, entities, replyMarkup }) {

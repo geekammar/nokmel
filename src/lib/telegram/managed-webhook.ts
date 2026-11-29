@@ -131,11 +131,16 @@ import {
   cartText,
   money,
   quantityLine,
-  reviewLines,
   richReviewHtml,
   storefrontText,
   type StorefrontLine,
 } from "./managed-storefront-format";
+import {
+  checkoutPhoneText,
+  reviewKeyboard,
+  reviewLines,
+  type CheckoutPaymentMethods,
+} from "./managed-checkout-presentation";
 import { validateIncomingUpdate } from "./webhook";
 
 /**
@@ -634,49 +639,6 @@ function messageHasPhoto(message: TelegramMessage): boolean {
   return Array.isArray(message.photo) && message.photo.length > 0;
 }
 
-function reviewKeyboard(
-  review: CheckoutReview,
-  copy: CommerceCopy,
-  vodafoneCashEnabled = false,
-) {
-  const paymentButtons: TelegramInlineKeyboardButton[][] = [
-    [
-      {
-        text: copy.confirmButton,
-        style: "success",
-        callback_data: tokens.confirmCod(review.cartId, review.quoteVersion),
-      },
-    ],
-  ];
-
-  if (vodafoneCashEnabled) {
-    paymentButtons.push([
-      {
-        text: copy.payWithVodafoneCash,
-        style: "success",
-        callback_data: tokens.confirmVodafoneCash(
-          review.cartId,
-          review.quoteVersion,
-        ),
-      },
-    ]);
-  }
-
-  return {
-    inline_keyboard: [
-      ...paymentButtons,
-      [
-        {
-          text: copy.backToCart,
-          callback_data: tokens.backToCart(review.cartId),
-        },
-        { text: copy.languageButton, callback_data: tokens.languages() },
-        { text: copy.home, callback_data: tokens.home() },
-      ],
-    ],
-  };
-}
-
 function cartKeyboard(cart: CartView, copy: CommerceCopy) {
   const keyboard: TelegramInlineKeyboardButton[][] = cart.lines.map((line) => [
     { text: copy.editCartItem(line.name), callback_data: tokens.cartEdit(line.productId) },
@@ -772,15 +734,15 @@ async function renderReviewView(
   messageId: number | undefined,
   review: CheckoutReview,
   copy: CommerceCopy,
-  vodafoneCashEnabled = false,
+  methods: CheckoutPaymentMethods,
 ): Promise<void> {
   setStorefrontRoute(transport, "review");
 
-  const lines = reviewLines(review, copy, vodafoneCashEnabled);
+  const lines = reviewLines(review, copy, methods);
   const params = {
     chatId,
     ...storefrontText(lines),
-    replyMarkup: reviewKeyboard(review, copy, vodafoneCashEnabled),
+    replyMarkup: reviewKeyboard(review, copy, methods),
   };
 
   if (messageId) {
@@ -810,16 +772,7 @@ async function sendPhonePrompt(
 ): Promise<number | null> {
   const result = await transport.sendMessage({
     chatId,
-    text: [
-      copy.checkout,
-      "",
-      `${copy.subtotal}: ${money(cart.subtotal, cart.currency)}`,
-      `${copy.deliveryFee}: ${money(cart.deliveryFee, cart.currency)}`,
-      `${copy.total}: ${money(cart.total, cart.currency)}`,
-      copy.cashOnDelivery,
-      "",
-      copy.phonePrompt,
-    ].join("\n"),
+    ...checkoutPhoneText(cart, copy),
     replyMarkup: {
       keyboard: [
         [{ text: copy.sharePhone, request_contact: true }],
@@ -2586,7 +2539,11 @@ async function dispatchMessage(
         }
       }
 
-      if (activeCart.checkoutState === "awaiting_address") {
+      const pendingAddress = activeCart.checkoutState === "awaiting_address";
+      const recoveringReview =
+        activeCart.checkoutState === "review" && active?.inputMode === "address";
+
+      if (pendingAddress || recoveringReview) {
         if (
           active &&
           active.inputMode !== "none" &&
@@ -2594,22 +2551,31 @@ async function dispatchMessage(
         ) {
           return;
         }
-        const result = await saveAddressAndPrepareReview(commerceDb, scope, {
+        const checkout = {
           cartId: activeCart.id,
           connectionId,
           telegramUserId: buyerId,
-          address: text,
-        }, plan);
+        };
+        const result = recoveringReview
+          ? await refreshReview(commerceDb, scope, checkout, plan)
+          : await saveAddressAndPrepareReview(
+              commerceDb, scope, { ...checkout, address: text }, plan,
+            );
 
         if (result.status === "review") {
+          // Text input leaves the buyer at the bottom of the chat. Editing
+          // the earlier screen leaves the next action above the address.
           await renderReviewView(
             transport,
             message.chat.id,
-            activeMessageId,
+            undefined,
             await localizeReview(db, scope, result.review, plan, copy),
             copy,
-            cod.vodafoneCashEnabled,
+            cod,
           );
+          if (activeMessageId !== undefined) {
+            await clearMessageKeyboard(transport, message.chat.id, activeMessageId);
+          }
           return;
         }
 
@@ -2861,7 +2827,7 @@ async function renderAfterLanguageChange(
               messageId,
               await localizeReview(db, scope, refreshed.review, plan, copy),
               copy,
-              cod.vodafoneCashEnabled,
+              cod,
             );
             return;
           }
@@ -3600,7 +3566,7 @@ async function dispatchCallback(
           messageId,
           await localizeReview(db, scope, result.review, plan, copy),
           copy,
-          cod.vodafoneCashEnabled,
+          cod,
         );
         return;
       }
@@ -3712,7 +3678,7 @@ async function dispatchCallback(
           messageId,
           await localizeReview(db, scope, result.review, plan, copy),
           copy,
-          cod.vodafoneCashEnabled,
+          cod,
         );
         return;
       }
