@@ -2425,6 +2425,27 @@ async function dispatchMessage(
     text === openStoreLabel(managedCommerceCopy("ar")) ||
     text === openStoreLabel(managedCommerceCopy("en"))
   ) {
+    const replaceCheckoutKeyboard =
+      active?.inputMode === "phone" ||
+      active?.inputMode === "address" ||
+      text === "/shop";
+    if (replaceCheckoutKeyboard) {
+      const shortcuts = [{ text: openStoreLabel(copy) }];
+      if (cod.enabled) shortcuts.push({ text: copy.cart });
+
+      const keyboard = await transport.sendMessage({
+        chatId: message.chat.id,
+        text: openStoreLabel(copy),
+        replyMarkup: {
+          keyboard: [shortcuts],
+          resize_keyboard: true,
+        },
+      });
+      if (!keyboard.ok) {
+        throw new Error(keyboard.error ?? "Telegram store shortcuts failed");
+      }
+    }
+
     await renderHome(
       db,
       scope,
