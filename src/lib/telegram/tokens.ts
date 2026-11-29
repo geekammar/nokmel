@@ -149,6 +149,11 @@ export const tokens = {
     if (!PAGE_REGEX.test(String(page))) throw new Error(`Invalid page number: ${page}`);
     return assertValidCallbackData(`catalog-search:${page}`);
   },
+  myOrders: (): string => assertValidCallbackData("my-orders"),
+  codOrder: (orderId: string): string => {
+    if (!UUID_REGEX.test(orderId)) throw new Error("Invalid order ID");
+    return assertValidCallbackData(`cod:order:${orderId}`);
+  },
   latestCodOrder: (): string => assertValidCallbackData("cod:latest"),
   rootCategory: (page?: number): string => {
     if (page !== undefined && (!Number.isInteger(page) || page < 1 || page > 99999)) {
@@ -369,6 +374,8 @@ export type ParsedToken =
   | { type: "receiptHome" }
   | { type: "catalogSearch" }
   | { type: "catalogSearchPage"; page: number }
+  | { type: "myOrders" }
+  | { type: "codOrder"; orderId: string }
   | { type: "latestCodOrder" }
   | { type: "root"; page: number }
   | { type: "storefrontCategories"; page: number }
@@ -437,6 +444,15 @@ export function parseToken(data?: string): ParsedToken {
     const page = data.slice("catalog-search:".length);
     return PAGE_REGEX.test(page)
       ? { type: "catalogSearchPage", page: Number(page) }
+      : { type: "unknown", raw: data };
+  }
+
+  if (data === "my-orders") return { type: "myOrders" };
+
+  if (data.startsWith("cod:order:")) {
+    const orderId = data.slice("cod:order:".length);
+    return UUID_REGEX.test(orderId)
+      ? { type: "codOrder", orderId }
       : { type: "unknown", raw: data };
   }
 

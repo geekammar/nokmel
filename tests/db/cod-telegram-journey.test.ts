@@ -969,7 +969,7 @@ describe.skipIf(!shouldRun)("COD managed Telegram journey", () => {
     const previous = transport.sentMessages.at(-1)!;
     expect((await open("/shop")).status).toBe(200);
     expect(transport.sentMessages.at(-2)?.replyMarkup).toMatchObject({
-      keyboard: [[{ text: "🏪 Open store" }, { text: "Cart" }]],
+      keyboard: [[{ text: "🏪 Open store" }, { text: "Cart" }, { text: "📦 My orders" }]],
     });
     const latest = transport.sentMessages.at(-1)!;
 
